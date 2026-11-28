@@ -64,4 +64,20 @@ fi
 
 systemctl --user enable kitelink-core.service >/dev/null 2>&1 || true
 
+# Wire interactive bash shells to follow KiteLink's System Proxy switch automatically
+if [[ -f "$HOME/.bashrc" ]] && ! grep -q "__kitelink_sync_proxy" "$HOME/.bashrc"; then
+  cat >> "$HOME/.bashrc" <<'EOF'
+
+# KiteLink automatic terminal proxy sync (follows KiteLink System Proxy switch)
+__kitelink_sync_proxy() {
+  [[ -r "$HOME/.local/share/kitelink/proxy.env" ]] && source "$HOME/.local/share/kitelink/proxy.env"
+}
+__kitelink_sync_proxy
+case ";${PROMPT_COMMAND:-};" in
+  *";__kitelink_sync_proxy;"*) ;;
+  *) PROMPT_COMMAND="__kitelink_sync_proxy${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
+esac
+EOF
+fi
+
 echo "==> Done! Start core with: $BIN_DIR/kitelink-ctl core start"

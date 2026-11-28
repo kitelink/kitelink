@@ -27,4 +27,4 @@ sudo ~/.local/bin/kitelink-setup-browser-proxy   # one-time: enables live Chromi
   - `omarchy-shell kitelink toggleProxy`
   - `omarchy-shell kitelink setMode rule|global|direct`
   - `omarchy-shell kitelink status`
-- **Terminal proxy**: Click `:7890` in the panel footer to copy the export command, or run `eval "$(kitelink-ctl env)"`.
+- **Terminal proxy**: Interactive `bash` shells automatically follow the System Proxy toggle via `~/.local/share/kitelink/proxy.env` (wired by `install.sh`). You can also click `:7890` in the panel footer to copy the export command, or run `eval "$(kitelink-ctl env)"`.
