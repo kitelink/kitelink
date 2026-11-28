@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# One-time root setup that installs /usr/local/bin/kitelink-browser-proxy and
+# its scoped passwordless sudoers rule (mirroring Omarchy's own browser policy helper).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="$HERE/kitelink-browser-proxy"
+DST="/usr/local/bin/kitelink-browser-proxy"
+SUDOERS="/etc/sudoers.d/kitelink-browser-proxy"
+
+if [[ ! -f $SRC ]]; then
+  echo "Missing helper source: $SRC" >&2
+  exit 1
+fi
+
+if (( EUID != 0 )); then
+  if [[ -t 0 ]]; then
+    exec sudo "$0" "$@"
+  else
+    exec pkexec "$0" "$@"
+  fi
+fi
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+
+install -m 0755 -o root -g root -T "$SRC" "$DST"
+
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+cat > "$tmp" <<'EOF'
+# Allow wheel users to toggle KiteLink's Chromium/Chrome live proxy policy
+# without a password prompt (same pattern as /etc/sudoers.d/omarchy-theme-browser).
+%wheel ALL=(root) NOPASSWD: /usr/local/bin/kitelink-browser-proxy off, /usr/local/bin/kitelink-browser-proxy on [0-9]*
+EOF
+
+visudo -cf "$tmp" >/dev/null
+install -m 0440 -o root -g root -T "$tmp" "$SUDOERS"
+echo "Installed $DST and $SUDOERS"

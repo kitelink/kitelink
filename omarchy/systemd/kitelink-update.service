@@ -1,0 +1,6 @@
+[Unit]
+Description=KiteLink Automatic Subscription Refresh
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/kitelink-ctl profile auto-update

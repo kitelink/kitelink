@@ -1,0 +1,1639 @@
+#!/usr/bin/env python3
+"""KiteLink backend CLI & core controller for Linux / Omarchy.
+
+Maintains full data-format compatibility with KiteLink macOS (settings.json,
+profiles.json, Clash Verge Rev merge overrides, and mihomo external controller).
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import datetime as dt
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+APP_VERSION = "0.1.0"
+DEFAULT_USER_AGENT = "ClashMeta/1.19.34 KiteLink/0.1.0"
+DEFAULT_BYPASS = (
+    "127.0.0.1,localhost,*.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,<local>"
+)
+SERVICE_NAME = "kitelink-core.service"
+
+
+def now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_iso(s: str | None) -> dt.datetime | None:
+    if not s:
+        return None
+    try:
+        return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def default_settings() -> dict[str, Any]:
+    return {
+        "activeProfileID": None,
+        "autoUpdateProfiles": True,
+        "bypass": DEFAULT_BYPASS,
+        "core": {
+            "allowLAN": False,
+            "controllerPort": 9090,
+            "ipv6": False,
+            "latencyTimeoutMs": 5000,
+            "latencyURL": "https://www.gstatic.com/generate_204",
+            "logLevel": "info",
+            "mixedPort": 7890,
+            "mode": "rule",
+            "tcpConcurrent": True,
+            "unifiedDelay": True,
+        },
+        "launchAtLogin": True,
+        "showInDock": True,
+        "sidebarWidth": 196.0,
+        "startProxyOnLaunch": True,
+        "subscriptionUserAgent": "",
+        "systemProxy": False,
+    }
+
+
+def merge_defaults(data: dict[str, Any], defaults: dict[str, Any]) -> dict[str, Any]:
+    out = dict(defaults)
+    for k, v in data.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = merge_defaults(v, out[k])
+        else:
+            out[k] = v
+    return out
+
+
+def new_profile_id() -> str:
+    alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+    return "".join(secrets.choice(alphabet) for _ in range(10))
+
+
+class Store:
+    def __init__(self, root: Path | None = None):
+        env_home = os.environ.get("KITELINK_HOME")
+        if root is not None:
+            self.root = root
+        elif env_home:
+            self.root = Path(env_home).expanduser()
+        else:
+            xdg = os.environ.get("XDG_DATA_HOME")
+            base = Path(xdg).expanduser() if xdg else Path.home() / ".local" / "share"
+            self.root = base / "kitelink"
+        for sub in ("profiles", "overrides", "core", "logs"):
+            (self.root / sub).mkdir(parents=True, exist_ok=True)
+
+    @property
+    def settings_file(self) -> Path:
+        return self.root / "settings.json"
+
+    @property
+    def profiles_file(self) -> Path:
+        return self.root / "profiles.json"
+
+    @property
+    def core_dir(self) -> Path:
+        return self.root / "core"
+
+    @property
+    def runtime_config(self) -> Path:
+        return self.core_dir / "config.yaml"
+
+    @property
+    def secret_file(self) -> Path:
+        return self.core_dir / "secret"
+
+    @property
+    def logs_dir(self) -> Path:
+        return self.root / "logs"
+
+    @property
+    def core_log(self) -> Path:
+        return self.logs_dir / "core.log"
+
+    @property
+    def proxy_backup(self) -> Path:
+        return self.root / "system-proxy-before.json"
+
+    @property
+    def proxy_env_file(self) -> Path:
+        return self.root / "proxy.env"
+
+    def profile_file(self, pid: str) -> Path:
+        return self.root / "profiles" / f"{pid}.yaml"
+
+    def override_file(self, target: str | None) -> Path:
+        name = "global" if not target or target == "global" else target
+        return self.root / "overrides" / f"{name}.yaml"
+
+    def atomic_write(self, path: Path, content: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".tmp-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(content)
+            os.replace(tmp, path)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+
+    def load_settings(self) -> dict[str, Any]:
+        defaults = default_settings()
+        if not self.settings_file.exists():
+            return defaults
+        try:
+            raw = json.loads(self.settings_file.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return merge_defaults(raw, defaults)
+        except Exception:
+            pass
+        return defaults
+
+    def save_settings(self, s: dict[str, Any]) -> None:
+        self.atomic_write(
+            self.settings_file,
+            json.dumps(s, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        )
+
+    def load_profiles(self) -> list[dict[str, Any]]:
+        if not self.profiles_file.exists():
+            return []
+        try:
+            raw = json.loads(self.profiles_file.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                return raw
+        except Exception:
+            pass
+        return []
+
+    def save_profiles(self, profiles: list[dict[str, Any]]) -> None:
+        self.atomic_write(
+            self.profiles_file,
+            json.dumps(profiles, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        )
+
+    def profile_yaml(self, pid: str) -> str | None:
+        p = self.profile_file(pid)
+        return p.read_text(encoding="utf-8") if p.exists() else None
+
+    def write_profile_yaml(self, pid: str, text: str) -> None:
+        self.atomic_write(self.profile_file(pid), text)
+
+    def remove_profile_files(self, pid: str) -> None:
+        for p in (self.profile_file(pid), self.override_file(pid)):
+            try:
+                p.unlink()
+            except FileNotFoundError:
+                pass
+
+    def override_text(self, target: str | None) -> str:
+        p = self.override_file(target)
+        return p.read_text(encoding="utf-8") if p.exists() else ""
+
+    def write_override(self, target: str | None, text: str) -> None:
+        p = self.override_file(target)
+        if not text.strip():
+            try:
+                p.unlink()
+            except FileNotFoundError:
+                pass
+        else:
+            self.atomic_write(p, text)
+
+    def get_or_create_secret(self) -> str:
+        if self.secret_file.exists():
+            s = self.secret_file.read_text(encoding="utf-8").strip()
+            if s:
+                return s
+        s = secrets.token_hex(16)
+        self.atomic_write(self.secret_file, s + "\n")
+        os.chmod(self.secret_file, 0o600)
+        return s
+
+    def read_secret(self) -> str:
+        if self.secret_file.exists():
+            return self.secret_file.read_text(encoding="utf-8").strip()
+        return ""
+
+
+def find_mihomo(store: Store) -> str | None:
+    candidates = [
+        os.environ.get("KITELINK_MIHOMO"),
+        str(store.core_dir / "mihomo"),
+        str(Path.home() / ".local" / "bin" / "mihomo"),
+        shutil.which("mihomo"),
+        "/usr/local/bin/mihomo",
+        "/usr/bin/mihomo",
+    ]
+    for c in candidates:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
+
+
+# ------------------------------------------------------------------ ConfigBuilder
+
+SPLICES = [
+    ("prepend-rules", "rules", True),
+    ("append-rules", "rules", False),
+    ("prepend-proxies", "proxies", True),
+    ("append-proxies", "proxies", False),
+    ("prepend-proxy-groups", "proxy-groups", True),
+    ("append-proxy-groups", "proxy-groups", False),
+]
+
+STRIP_KEYS = [
+    "port",
+    "socks-port",
+    "redir-port",
+    "tproxy-port",
+    "external-controller-unix",
+    "external-controller-pipe",
+    "external-controller-cors",
+    "external-ui",
+    "external-ui-url",
+    "external-ui-name",
+    "external-controller-tls",
+    "secret",
+]
+
+
+def parse_yaml_mapping(text: str, what: str) -> dict[str, Any]:
+    if not text or not text.strip():
+        return {}
+    try:
+        node = yaml.safe_load(text)
+    except Exception as e:
+        raise ValueError(f"Cannot read the {what}: {e}") from e
+    if node is None:
+        return {}
+    if not isinstance(node, dict):
+        raise ValueError(f"Cannot read the {what}: top level must be a mapping")
+    return node
+
+
+def apply_override(root: dict[str, Any], override: dict[str, Any]) -> None:
+    splice_map = {k: (lst, pre) for k, lst, pre in SPLICES}
+    for key, val in override.items():
+        if key in splice_map:
+            if not isinstance(val, list):
+                continue
+            target_list, prepend = splice_map[key]
+            existing = root.get(target_list)
+            if not isinstance(existing, list):
+                existing = []
+            root[target_list] = (val + existing) if prepend else (existing + val)
+        else:
+            root[key] = val
+
+
+def build_runtime_config(
+    profile_yaml: str,
+    global_override: str | None,
+    profile_override: str | None,
+    core_settings: dict[str, Any],
+    secret: str,
+) -> str:
+    root = parse_yaml_mapping(profile_yaml, "profile")
+    if global_override and global_override.strip():
+        apply_override(root, parse_yaml_mapping(global_override, "global override"))
+    if profile_override and profile_override.strip():
+        apply_override(root, parse_yaml_mapping(profile_override, "profile override"))
+
+    for k in STRIP_KEYS:
+        root.pop(k, None)
+
+    root["mixed-port"] = int(core_settings.get("mixedPort", 7890))
+    allow_lan = bool(core_settings.get("allowLAN", False))
+    root["allow-lan"] = allow_lan
+    if allow_lan:
+        root["bind-address"] = "*"
+    else:
+        root.pop("bind-address", None)
+    root["mode"] = str(core_settings.get("mode", "rule"))
+    root["log-level"] = str(core_settings.get("logLevel", "info"))
+    root["ipv6"] = bool(core_settings.get("ipv6", False))
+    root["unified-delay"] = bool(core_settings.get("unifiedDelay", True))
+    root["tcp-concurrent"] = bool(core_settings.get("tcpConcurrent", True))
+    root["external-controller"] = (
+        f"127.0.0.1:{int(core_settings.get('controllerPort', 9090))}"
+    )
+    root["secret"] = secret
+
+    profile_section = root.get("profile")
+    if not isinstance(profile_section, dict):
+        profile_section = {}
+    profile_section["store-selected"] = True
+    root["profile"] = profile_section
+
+    tun_section = root.get("tun")
+    if isinstance(tun_section, dict):
+        tun_section["enable"] = False
+        root["tun"] = tun_section
+
+    return yaml.safe_dump(
+        root, sort_keys=False, allow_unicode=True, default_flow_style=False, width=4096
+    )
+
+
+def check_config_with_mihomo(store: Store, config_path: Path) -> str | None:
+    mihomo = find_mihomo(store)
+    if not mihomo:
+        return "mihomo binary not found"
+    res = subprocess.run(
+        [mihomo, "-t", "-d", str(store.core_dir), "-f", str(config_path)],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 0:
+        return None
+    out = (res.stdout + "\n" + res.stderr).strip()
+    lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+    msg = lines[-1] if lines else f"mihomo config test failed ({res.returncode})"
+    msg = re.sub(r'time="[^"]*"\s+level=\w+\s+msg=', "", msg).strip('" ')
+    return msg
+
+
+# ------------------------------------------------------------------ Subscription
+
+
+def parse_usage_header(header: str) -> dict[str, Any] | None:
+    usage: dict[str, Any] = {"upload": 0, "download": 0}
+    any_found = False
+    for part in header.split(";"):
+        if "=" not in part:
+            continue
+        k, v = [p.strip() for p in part.split("=", 1)]
+        try:
+            n = int(v.split(".", 1)[0])
+        except ValueError:
+            continue
+        any_found = True
+        kl = k.lower()
+        if kl == "upload":
+            usage["upload"] = n
+        elif kl == "download":
+            usage["download"] = n
+        elif kl == "total":
+            usage["total"] = n
+        elif kl == "expire" and n > 0:
+            usage["expire"] = dt.datetime.fromtimestamp(
+                n, tz=dt.timezone.utc
+            ).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return usage if any_found else None
+
+
+def parse_content_disposition(header: str) -> str | None:
+    name: str | None = None
+    for part in header.split(";"):
+        p = part.strip()
+        pl = p.lower()
+        if pl.startswith("filename*="):
+            v = p[len("filename*=") :]
+            if "''" in v:
+                v = v.split("''", 1)[1]
+            name = urllib.parse.unquote(v)
+            break
+        if pl.startswith("filename=") and name is None:
+            v = p[len("filename=") :].strip('"')
+            name = urllib.parse.unquote(v)
+    if not name:
+        return None
+    name = name.strip()
+    for ext in (".yaml", ".yml", ".txt"):
+        if name.lower().endswith(ext):
+            name = name[: -len(ext)]
+    return name or None
+
+
+def validate_profile_text(text: str) -> None:
+    head = text[:4096].lower()
+    if "<html" in head or "<!doctype" in head:
+        raise ValueError("The link did not return a Clash profile: it is a web page.")
+    if not re.search(r"(?m)^(proxies|proxy-providers|proxy-groups):", text):
+        compact = text.strip()
+        if len(compact) > 32 and re.match(r"^[A-Za-z0-9+/=\s_-]+$", compact):
+            raise ValueError(
+                "The link returned a base64 share-link list; ask the provider for a Clash link."
+            )
+        raise ValueError("The link did not return a Clash profile: no proxies in it.")
+
+
+def fetch_subscription(
+    url: str, user_agent: str, proxy_port: int | None = None, timeout: int = 30
+) -> dict[str, Any]:
+    trimmed = url.strip()
+    parsed = urllib.parse.urlparse(trimmed)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError("That is not a valid HTTP(S) link.")
+
+    handlers: list[Any] = []
+    if proxy_port:
+        p = f"http://127.0.0.1:{proxy_port}"
+        handlers.append(urllib.request.ProxyHandler({"http": p, "https": p}))
+    else:
+        handlers.append(urllib.request.ProxyHandler({}))
+    opener = urllib.request.build_opener(*handlers)
+    req = urllib.request.Request(trimmed, headers={"User-Agent": user_agent})
+
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            status = getattr(resp, "status", 200)
+            if status >= 400:
+                raise ValueError(f"The provider answered HTTP {status}.")
+            data = resp.read()
+            headers = {k.lower(): v for k, v in resp.headers.items()}
+    except urllib.error.HTTPError as e:
+        raise ValueError(f"The provider answered HTTP {e.code}.") from e
+    except urllib.error.URLError as e:
+        raise ValueError(f"Network error: {e.reason}") from e
+
+    if not data:
+        raise ValueError("The provider returned nothing.")
+
+    text = data.decode("utf-8", errors="replace")
+    validate_profile_text(text)
+
+    out: dict[str, Any] = {"text": text}
+    if "content-disposition" in headers:
+        out["name"] = parse_content_disposition(headers["content-disposition"])
+    if "subscription-userinfo" in headers:
+        out["usage"] = parse_usage_header(headers["subscription-userinfo"])
+    if "profile-update-interval" in headers:
+        try:
+            h = int(headers["profile-update-interval"].strip())
+            if h > 0:
+                out["updateIntervalHours"] = h
+        except ValueError:
+            pass
+    if "profile-web-page-url" in headers and headers["profile-web-page-url"].strip():
+        out["homeURL"] = headers["profile-web-page-url"].strip()
+    return out
+
+
+# ------------------------------------------------------------------ ClashAPI
+
+
+class ClashAPI:
+    def __init__(self, port: int, secret: str, host: str = "127.0.0.1"):
+        self.base = f"http://{host}:{port}"
+        self.secret = secret
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        query: dict[str, str] | None = None,
+        body: Any = None,
+        timeout: float = 15.0,
+    ) -> Any:
+        url = self.base + path
+        if query:
+            url += "?" + urllib.parse.urlencode(query)
+        headers = {}
+        if self.secret:
+            headers["Authorization"] = f"Bearer {self.secret}"
+        data = None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(body).encode("utf-8")
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with self.opener.open(req, timeout=timeout) as resp:
+                raw = resp.read()
+                if not raw:
+                    return None
+                try:
+                    return json.loads(raw.decode("utf-8"))
+                except json.JSONDecodeError:
+                    return raw.decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8", errors="replace")
+            try:
+                msg = json.loads(raw).get("message") or raw
+            except Exception:
+                msg = raw
+            raise RuntimeError(msg or f"HTTP {e.code}") from e
+        except urllib.error.URLError as e:
+            raise ConnectionError(f"Core is not reachable: {e.reason}") from e
+
+    def version(self) -> dict[str, Any]:
+        return self.request("GET", "/version", timeout=3.0)
+
+    def ping(self) -> bool:
+        try:
+            self.version()
+            return True
+        except Exception:
+            return False
+
+    def proxies(self) -> dict[str, Any]:
+        return (self.request("GET", "/proxies") or {}).get("proxies", {})
+
+    def select(self, group: str, node: str) -> None:
+        g = urllib.parse.quote(group, safe="")
+        self.request("PUT", f"/proxies/{g}", body={"name": node})
+
+    def unfix(self, group: str) -> None:
+        g = urllib.parse.quote(group, safe="")
+        self.request("DELETE", f"/proxies/{g}")
+
+    def delay_node(self, node: str, url: str, timeout_ms: int) -> int:
+        n = urllib.parse.quote(node, safe="")
+        res = self.request(
+            "GET",
+            f"/proxies/{n}/delay",
+            query={"url": url, "timeout": str(timeout_ms)},
+            timeout=timeout_ms / 1000.0 + 5.0,
+        )
+        return int((res or {}).get("delay", 0))
+
+    def delay_group(self, group: str, url: str, timeout_ms: int) -> dict[str, int]:
+        g = urllib.parse.quote(group, safe="")
+        res = self.request(
+            "GET",
+            f"/group/{g}/delay",
+            query={"url": url, "timeout": str(timeout_ms)},
+            timeout=(timeout_ms / 1000.0) * 3.0 + 10.0,
+        )
+        return res if isinstance(res, dict) else {}
+
+    def patch_mode(self, mode: str) -> None:
+        self.request("PATCH", "/configs", body={"mode": mode})
+
+    def reload(self, config_path: Path) -> None:
+        self.request(
+            "PUT",
+            "/configs",
+            query={"force": "true"},
+            body={"path": str(config_path)},
+            timeout=60.0,
+        )
+
+    def update_geo(self) -> None:
+        self.request("POST", "/configs/geo", timeout=60.0)
+
+    def connections(self) -> dict[str, Any]:
+        return self.request("GET", "/connections") or {}
+
+    def close_all_connections(self) -> None:
+        self.request("DELETE", "/connections")
+
+    def close_connection(self, cid: str) -> None:
+        self.request("DELETE", f"/connections/{urllib.parse.quote(cid, safe='')}")
+
+
+# ------------------------------------------------------------------ SystemProxy
+
+
+def _gsettings_get(schema: str, key: str) -> str | None:
+    if not shutil.which("gsettings"):
+        return None
+    res = subprocess.run(
+        ["gsettings", "get", schema, key], capture_output=True, text=True
+    )
+    if res.returncode != 0:
+        return None
+    return res.stdout.strip()
+
+
+def _gsettings_set(schema: str, key: str, value: str) -> None:
+    if not shutil.which("gsettings"):
+        return
+    subprocess.run(
+        ["gsettings", "set", schema, key, value], capture_output=True, text=True
+    )
+
+
+def parse_bypass_list(bypass: str) -> list[str]:
+    items: list[str] = []
+    for tok in re.split(r"[,\s]+", bypass.strip()):
+        t = tok.strip()
+        if not t or t == "<local>":
+            continue
+        items.append(t)
+    if "::1" not in items:
+        items.append("::1")
+    return items
+
+
+def write_proxy_env(store: Store, enabled: bool, port: int, bypass: str) -> None:
+    if enabled:
+        no_proxy = ",".join(parse_bypass_list(bypass))
+        content = (
+            f"export http_proxy=http://127.0.0.1:{port}\n"
+            f"export https_proxy=http://127.0.0.1:{port}\n"
+            f"export all_proxy=socks5://127.0.0.1:{port}\n"
+            f"export HTTP_PROXY=http://127.0.0.1:{port}\n"
+            f"export HTTPS_PROXY=http://127.0.0.1:{port}\n"
+            f"export ALL_PROXY=socks5://127.0.0.1:{port}\n"
+            f"export no_proxy={no_proxy}\n"
+            f"export NO_PROXY={no_proxy}\n"
+        )
+        store.atomic_write(store.proxy_env_file, content)
+    else:
+        content = (
+            "unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY\n"
+        )
+        store.atomic_write(store.proxy_env_file, content)
+
+
+def browser_proxy_bypass(bypass: str) -> str:
+    items: list[str] = []
+    for tok in re.split(r"[,\s;]+", bypass.strip()):
+        t = tok.strip()
+        if not t:
+            continue
+        if re.match(r"^[A-Za-z0-9.*:/<>_-]+$", t):
+            items.append(t)
+    if not items:
+        return DEFAULT_BYPASS
+    return ",".join(items)
+
+
+def apply_browser_proxy_policy(enabled: bool, port: int, bypass: str) -> bool:
+    helper = Path("/usr/local/bin/kitelink-browser-proxy")
+    setup_helper = Path.home() / ".local" / "bin" / "kitelink-setup-browser-proxy"
+
+    if not helper.is_file():
+        if not enabled:
+            return True
+        if setup_helper.is_file() and shutil.which("pkexec"):
+            setup_res = subprocess.run(
+                ["pkexec", str(setup_helper)], capture_output=True, text=True
+            )
+            if setup_res.returncode != 0 or not helper.is_file():
+                return False
+        else:
+            return False
+
+    args = ["on", str(port), browser_proxy_bypass(bypass)] if enabled else ["off"]
+    # Try passwordless sudo first (fast, non-interactive)
+    if shutil.which("sudo"):
+        res = subprocess.run(
+            ["sudo", "-n", str(helper), *args], capture_output=True, text=True
+        )
+        if res.returncode == 0:
+            return True
+    # Fallback to pkexec if sudoers rule is not installed
+    if shutil.which("pkexec"):
+        res = subprocess.run(
+            ["pkexec", str(helper), *args], capture_output=True, text=True
+        )
+        return res.returncode == 0
+    return False
+
+
+def has_browser_policy_dir() -> bool:
+    for d in (
+        "/etc/chromium/policies/managed",
+        "/etc/opt/chrome/policies/managed",
+        "/etc/brave/policies/managed",
+        "/etc/opt/edge/policies/managed",
+    ):
+        if os.path.isdir(d) and not os.path.islink(d):
+            return True
+    return False
+
+
+def enable_system_proxy(store: Store, port: int, bypass: str) -> None:
+    if shutil.which("gsettings"):
+        if not store.proxy_backup.exists():
+            saved = {
+                "mode": _gsettings_get("org.gnome.system.proxy", "mode"),
+                "ignore-hosts": _gsettings_get("org.gnome.system.proxy", "ignore-hosts"),
+                "use-same-proxy": _gsettings_get(
+                    "org.gnome.system.proxy", "use-same-proxy"
+                ),
+                "http.host": _gsettings_get("org.gnome.system.proxy.http", "host"),
+                "http.port": _gsettings_get("org.gnome.system.proxy.http", "port"),
+                "http.enabled": _gsettings_get("org.gnome.system.proxy.http", "enabled"),
+                "https.host": _gsettings_get("org.gnome.system.proxy.https", "host"),
+                "https.port": _gsettings_get("org.gnome.system.proxy.https", "port"),
+                "socks.host": _gsettings_get("org.gnome.system.proxy.socks", "host"),
+                "socks.port": _gsettings_get("org.gnome.system.proxy.socks", "port"),
+            }
+            # Don't overwrite backup if it already looks like KiteLink's own manual proxy
+            if not (
+                saved.get("mode") == "'manual'"
+                and saved.get("http.host") == "'127.0.0.1'"
+                and saved.get("http.port") == str(port)
+            ):
+                store.atomic_write(
+                    store.proxy_backup, json.dumps(saved, indent=2) + "\n"
+                )
+
+        ignore = parse_bypass_list(bypass)
+        gvariant_list = "[" + ", ".join(f"'{h}'" for h in ignore) + "]"
+        _gsettings_set("org.gnome.system.proxy", "mode", "'manual'")
+        _gsettings_set("org.gnome.system.proxy", "use-same-proxy", "false")
+        _gsettings_set("org.gnome.system.proxy", "ignore-hosts", gvariant_list)
+        _gsettings_set("org.gnome.system.proxy.http", "host", "'127.0.0.1'")
+        _gsettings_set("org.gnome.system.proxy.http", "port", str(port))
+        _gsettings_set("org.gnome.system.proxy.http", "enabled", "true")
+        _gsettings_set("org.gnome.system.proxy.https", "host", "'127.0.0.1'")
+        _gsettings_set("org.gnome.system.proxy.https", "port", str(port))
+        _gsettings_set("org.gnome.system.proxy.socks", "host", "'127.0.0.1'")
+        _gsettings_set("org.gnome.system.proxy.socks", "port", str(port))
+
+    write_proxy_env(store, True, port, bypass)
+    if has_browser_policy_dir():
+        if not apply_browser_proxy_policy(True, port, bypass):
+            raise RuntimeError(
+                "Browser proxy helper not authorized. Run: sudo ~/.local/bin/kitelink-setup-browser-proxy"
+            )
+
+
+def disable_system_proxy(store: Store, port: int) -> None:
+    if shutil.which("gsettings"):
+        saved = None
+        if store.proxy_backup.exists():
+            try:
+                saved = json.loads(store.proxy_backup.read_text(encoding="utf-8"))
+            except Exception:
+                saved = None
+            try:
+                store.proxy_backup.unlink()
+            except FileNotFoundError:
+                pass
+
+        if isinstance(saved, dict):
+            mapping = [
+                ("org.gnome.system.proxy", "mode", "mode"),
+                ("org.gnome.system.proxy", "ignore-hosts", "ignore-hosts"),
+                ("org.gnome.system.proxy", "use-same-proxy", "use-same-proxy"),
+                ("org.gnome.system.proxy.http", "host", "http.host"),
+                ("org.gnome.system.proxy.http", "port", "http.port"),
+                ("org.gnome.system.proxy.http", "enabled", "http.enabled"),
+                ("org.gnome.system.proxy.https", "host", "https.host"),
+                ("org.gnome.system.proxy.https", "port", "https.port"),
+                ("org.gnome.system.proxy.socks", "host", "socks.host"),
+                ("org.gnome.system.proxy.socks", "port", "socks.port"),
+            ]
+            for schema, key, skey in mapping:
+                val = saved.get(skey)
+                if val is not None:
+                    _gsettings_set(schema, key, val)
+        else:
+            # Only switch off if still pointing at KiteLink's own port
+            cur_mode = _gsettings_get("org.gnome.system.proxy", "mode")
+            cur_host = _gsettings_get("org.gnome.system.proxy.http", "host")
+            cur_port = _gsettings_get("org.gnome.system.proxy.http", "port")
+            if cur_mode == "'manual'" and cur_host == "'127.0.0.1'" and cur_port == str(port):
+                _gsettings_set("org.gnome.system.proxy", "mode", "'none'")
+                _gsettings_set("org.gnome.system.proxy.http", "enabled", "false")
+
+    write_proxy_env(store, False, port, "")
+    apply_browser_proxy_policy(False, port, "")
+
+
+def is_system_proxy_enabled(port: int) -> bool:
+    if not shutil.which("gsettings"):
+        return False
+    mode = _gsettings_get("org.gnome.system.proxy", "mode")
+    host = _gsettings_get("org.gnome.system.proxy.http", "host")
+    cur_port = _gsettings_get("org.gnome.system.proxy.http", "port")
+    return mode == "'manual'" and host == "'127.0.0.1'" and cur_port == str(port)
+
+
+# ------------------------------------------------------------------ Core control
+
+
+def systemctl_user(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["systemctl", "--user", *args], capture_output=True, text=True
+    )
+
+
+def service_exists() -> bool:
+    res = systemctl_user("cat", SERVICE_NAME)
+    return res.returncode == 0
+
+
+def service_active() -> bool:
+    res = systemctl_user("is-active", SERVICE_NAME)
+    return res.returncode == 0 and res.stdout.strip() == "active"
+
+
+def api_for(store: Store, settings: dict[str, Any]) -> ClashAPI:
+    port = int(settings["core"].get("controllerPort", 9090))
+    return ClashAPI(port=port, secret=store.read_secret())
+
+
+def active_profile(
+    settings: dict[str, Any], profiles: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    aid = settings.get("activeProfileID")
+    for p in profiles:
+        if p.get("id") == aid:
+            return p
+    return profiles[0] if profiles else None
+
+
+def prepare_runtime_config(store: Store, settings: dict[str, Any], profile: dict[str, Any]) -> str:
+    pid = profile["id"]
+    yaml_text = store.profile_yaml(pid)
+    if not yaml_text:
+        raise RuntimeError("The profile file is missing; update the profile.")
+    secret = store.get_or_create_secret()
+    runtime = build_runtime_config(
+        profile_yaml=yaml_text,
+        global_override=store.override_text(None),
+        profile_override=store.override_text(pid),
+        core_settings=settings["core"],
+        secret=secret,
+    )
+    check_file = store.core_dir / "config.check.yaml"
+    store.atomic_write(check_file, runtime)
+    try:
+        err = check_config_with_mihomo(store, check_file)
+        if err:
+            raise RuntimeError(err)
+    finally:
+        try:
+            check_file.unlink()
+        except FileNotFoundError:
+            pass
+    store.atomic_write(store.runtime_config, runtime)
+    return secret
+
+
+def replay_selections(api: ClashAPI, profile: dict[str, Any]) -> None:
+    selections = profile.get("selections") or {}
+    if not isinstance(selections, dict):
+        return
+    for group, node in selections.items():
+        try:
+            api.select(str(group), str(node))
+        except Exception:
+            pass
+
+
+def explain_error(msg: str) -> str:
+    if "address already in use" in msg:
+        m = re.search(r":(\d+):\s*bind", msg)
+        if m:
+            return (
+                f"Port {m.group(1)} is in use by another app. "
+                "Quit it, or change the port in Settings."
+            )
+    return msg
+
+
+def core_start(store: Store, settings: dict[str, Any], profiles: list[dict[str, Any]]) -> dict[str, Any]:
+    prof = active_profile(settings, profiles)
+    if not prof:
+        raise RuntimeError("No profile available. Add a subscription first.")
+    if settings.get("activeProfileID") != prof["id"]:
+        settings["activeProfileID"] = prof["id"]
+        store.save_settings(settings)
+
+    secret = prepare_runtime_config(store, settings, prof)
+
+    # Stop legacy mihomo.service if it was still running on the same port
+    legacy = systemctl_user("is-active", "mihomo.service")
+    if legacy.returncode == 0 and legacy.stdout.strip() == "active":
+        systemctl_user("stop", "mihomo.service")
+
+    if service_exists():
+        res = systemctl_user("restart", SERVICE_NAME)
+        if res.returncode != 0:
+            raise RuntimeError(explain_error(res.stderr.strip() or "Failed to start kitelink-core.service"))
+    else:
+        raise RuntimeError(
+            "kitelink-core.service is not installed. Run omarchy/install.sh first."
+        )
+
+    api = ClashAPI(port=int(settings["core"].get("controllerPort", 9090)), secret=secret)
+    up = False
+    for _ in range(40):
+        time.sleep(0.2)
+        if api.ping():
+            up = True
+            break
+    if not up:
+        log_tail = ""
+        if store.core_log.exists():
+            lines = store.core_log.read_text(encoding="utf-8", errors="replace").splitlines()
+            if lines:
+                log_tail = lines[-1]
+        raise RuntimeError(explain_error(log_tail or "Core did not respond in time."))
+
+    replay_selections(api, prof)
+    if settings.get("systemProxy"):
+        enable_system_proxy(
+            store,
+            int(settings["core"].get("mixedPort", 7890)),
+            settings.get("bypass", DEFAULT_BYPASS),
+        )
+    ver = api.version().get("version", "?")
+    return {"ok": True, "version": ver}
+
+
+def core_stop(store: Store, settings: dict[str, Any], user_stop: bool = False) -> dict[str, Any]:
+    if user_stop and settings.get("systemProxy"):
+        settings["systemProxy"] = False
+        store.save_settings(settings)
+    disable_system_proxy(store, int(settings["core"].get("mixedPort", 7890)))
+    if service_exists():
+        systemctl_user("stop", SERVICE_NAME)
+    return {"ok": True}
+
+
+def core_reload(store: Store, settings: dict[str, Any], profiles: list[dict[str, Any]]) -> dict[str, Any]:
+    prof = active_profile(settings, profiles)
+    if not prof:
+        return core_stop(store, settings, user_stop=True)
+    api = api_for(store, settings)
+    if not api.ping():
+        return core_start(store, settings, profiles)
+    prepare_runtime_config(store, settings, prof)
+    api.reload(store.runtime_config)
+    replay_selections(api, prof)
+    return {"ok": True}
+
+
+def get_state(store: Store) -> dict[str, Any]:
+    settings = store.load_settings()
+    profiles = store.load_profiles()
+    core_cfg = settings["core"]
+    controller_port = int(core_cfg.get("controllerPort", 9090))
+    mixed_port = int(core_cfg.get("mixedPort", 7890))
+    secret = store.read_secret()
+    api = ClashAPI(port=controller_port, secret=secret)
+
+    core_status = "stopped"
+    core_version = ""
+    core_error = ""
+    try:
+        v = api.version()
+        core_status = "running"
+        core_version = str(v.get("version", ""))
+    except Exception:
+        if service_exists():
+            st = systemctl_user("show", "-p", "ActiveState,Result", "--value", SERVICE_NAME)
+            parts = st.stdout.strip().splitlines()
+            active_state = parts[0] if parts else ""
+            result = parts[1] if len(parts) > 1 else ""
+            if active_state == "activating":
+                core_status = "starting"
+            elif active_state == "failed" or (result and result != "success"):
+                core_status = "failed"
+                if store.core_log.exists():
+                    lines = store.core_log.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if lines:
+                        core_error = explain_error(lines[-1])
+            else:
+                core_status = "stopped"
+
+    sys_proxy_actual = is_system_proxy_enabled(mixed_port)
+    shell_export = (
+        f"export https_proxy=http://127.0.0.1:{mixed_port} "
+        f"http_proxy=http://127.0.0.1:{mixed_port} "
+        f"all_proxy=socks5://127.0.0.1:{mixed_port}"
+    )
+
+    return {
+        "appVersion": APP_VERSION,
+        "settings": settings,
+        "profiles": profiles,
+        "core": {
+            "state": core_status,
+            "version": core_version,
+            "error": core_error,
+            "controllerHost": "127.0.0.1",
+            "controllerPort": controller_port,
+            "secret": secret,
+            "mixedPort": mixed_port,
+        },
+        "systemProxyActual": sys_proxy_actual,
+        "shellExport": shell_export,
+        "dataDir": str(store.root),
+        "logFile": str(store.core_log),
+        "hasGlobalOverride": bool(store.override_text(None).strip()),
+    }
+
+
+def notify_desktop(title: str, body: str, urgent: bool = False) -> None:
+    if shutil.which("notify-send"):
+        cmd = ["notify-send", "-a", "KiteLink"]
+        if urgent:
+            cmd += ["-u", "critical"]
+        cmd += [title, body]
+        subprocess.run(cmd, capture_output=True)
+
+
+def trigger_shell_refresh() -> None:
+    if shutil.which("omarchy-shell"):
+        subprocess.run(
+            ["omarchy-shell", "kitelink", "refresh"], capture_output=True
+        )
+
+
+# ------------------------------------------------------------------ CLI handlers
+
+
+def effective_ua(settings: dict[str, Any], profile: dict[str, Any] | None = None) -> str:
+    if profile and (profile.get("userAgent") or "").strip():
+        return str(profile["userAgent"]).strip()
+    ua = str(settings.get("subscriptionUserAgent") or "").strip()
+    return ua if ua else DEFAULT_USER_AGENT
+
+
+def cmd_profile_add_url(
+    store: Store, url: str, name: str | None = None
+) -> dict[str, Any]:
+    settings = store.load_settings()
+    profiles = store.load_profiles()
+    r = fetch_subscription(url, user_agent=effective_ua(settings))
+    pid = new_profile_id()
+    store.write_profile_yaml(pid, r["text"])
+    parsed_host = urllib.parse.urlparse(url.strip()).hostname or "Subscription"
+    final_name = (
+        name.strip()
+        if name and name.strip()
+        else (r.get("name") or parsed_host)
+    )
+    prof: dict[str, Any] = {
+        "id": pid,
+        "name": final_name,
+        "url": url.strip(),
+        "autoUpdate": True,
+        "updateIntervalHours": r.get("updateIntervalHours") or 24,
+        "updateThroughProxy": False,
+        "updatedAt": now_iso(),
+        "selections": {},
+    }
+    if r.get("usage"):
+        prof["usage"] = r["usage"]
+    if r.get("homeURL"):
+        prof["homeURL"] = r["homeURL"]
+    profiles.append(prof)
+    store.save_profiles(profiles)
+    if len(profiles) == 1 or not settings.get("activeProfileID"):
+        settings["activeProfileID"] = pid
+        store.save_settings(settings)
+        core_reload(store, settings, profiles)
+    return {"ok": True, "profile": prof}
+
+
+def cmd_profile_add_file(store: Store, file_path: str) -> dict[str, Any]:
+    settings = store.load_settings()
+    profiles = store.load_profiles()
+    p = Path(file_path).expanduser()
+    text = p.read_text(encoding="utf-8")
+    validate_profile_text(text)
+    pid = new_profile_id()
+    store.write_profile_yaml(pid, text)
+    prof: dict[str, Any] = {
+        "id": pid,
+        "name": p.stem or "Profile",
+        "autoUpdate": False,
+        "updateThroughProxy": False,
+        "updatedAt": now_iso(),
+        "selections": {},
+    }
+    profiles.append(prof)
+    store.save_profiles(profiles)
+    if len(profiles) == 1 or not settings.get("activeProfileID"):
+        settings["activeProfileID"] = pid
+        store.save_settings(settings)
+        core_reload(store, settings, profiles)
+    return {"ok": True, "profile": prof}
+
+
+def cmd_profile_update(store: Store, pid: str, quiet: bool = False) -> dict[str, Any]:
+    settings = store.load_settings()
+    profiles = store.load_profiles()
+    idx = next((i for i, p in enumerate(profiles) if p.get("id") == pid), None)
+    if idx is None:
+        raise RuntimeError(f"Profile {pid} not found.")
+    prof = profiles[idx]
+    url = prof.get("url")
+    if not url:
+        return {"ok": True, "skipped": True}
+    api = api_for(store, settings)
+    proxy_port = (
+        int(settings["core"].get("mixedPort", 7890))
+        if prof.get("updateThroughProxy") and api.ping()
+        else None
+    )
+    try:
+        r = fetch_subscription(
+            url, user_agent=effective_ua(settings, prof), proxy_port=proxy_port
+        )
+        store.write_profile_yaml(pid, r["text"])
+        if r.get("usage"):
+            prof["usage"] = r["usage"]
+        if r.get("homeURL"):
+            prof["homeURL"] = r["homeURL"]
+        if not prof.get("updateIntervalHours"):
+            prof["updateIntervalHours"] = r.get("updateIntervalHours") or 24
+        prof["updatedAt"] = now_iso()
+        prof.pop("lastError", None)
+        profiles[idx] = prof
+        store.save_profiles(profiles)
+        if pid == settings.get("activeProfileID"):
+            core_reload(store, settings, profiles)
+        return {"ok": True, "profile": prof}
+    except Exception as e:
+        prof["lastError"] = str(e)
+        profiles[idx] = prof
+        store.save_profiles(profiles)
+        if quiet:
+            return {"ok": False, "error": str(e), "profile": prof}
+        raise
+
+
+def cmd_override_set(store: Store, target: str, text: str) -> dict[str, Any]:
+    settings = store.load_settings()
+    profiles = store.load_profiles()
+    if text.strip():
+        parse_yaml_mapping(text, "override")
+    pid = settings.get("activeProfileID") if target == "global" else target
+    if pid and store.profile_yaml(pid):
+        global_ov = text if target == "global" else store.override_text(None)
+        prof_ov = store.override_text(pid) if target == "global" else text
+        trial = build_runtime_config(
+            profile_yaml=store.profile_yaml(pid) or "",
+            global_override=global_ov,
+            profile_override=prof_ov,
+            core_settings=settings["core"],
+            secret="check",
+        )
+        check_file = store.core_dir / "config.check.yaml"
+        store.atomic_write(check_file, trial)
+        try:
+            err = check_config_with_mihomo(store, check_file)
+            if err:
+                raise RuntimeError(err)
+        finally:
+            try:
+                check_file.unlink()
+            except FileNotFoundError:
+                pass
+    store.write_override(None if target == "global" else target, text)
+    if target == "global" or target == settings.get("activeProfileID"):
+        if api_for(store, settings).ping():
+            core_reload(store, settings, profiles)
+    return {"ok": True}
+
+
+def cmd_override_edit(store: Store, target: str) -> dict[str, Any]:
+    existing = store.override_text(None if target == "global" else target)
+    if not existing.strip():
+        existing = (
+            "# KiteLink override (Clash Verge Rev merge syntax)\n"
+            "# Keys here replace top-level profile keys; prepend-*/append-* splice lists.\n"
+            "# prepend-rules:\n"
+            "#   - DOMAIN-SUFFIX,example.com,DIRECT\n"
+        )
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".yaml", prefix=f"kitelink-override-{target}-", delete=False, encoding="utf-8"
+    ) as f:
+        f.write(existing)
+        tmp_path = f.name
+    try:
+        editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or "nvim"
+        cmd = f"{editor} {shutil.quote(tmp_path) if hasattr(shutil, 'quote') else repr(tmp_path)}"
+        # Avoid quoting issues with shlex
+        import shlex
+        subprocess.run(shlex.split(editor) + [tmp_path], check=False)
+        new_text = Path(tmp_path).read_text(encoding="utf-8")
+        # Ignore comment-only template
+        non_comment = [
+            ln for ln in new_text.splitlines() if ln.strip() and not ln.strip().startswith("#")
+        ]
+        if not non_comment:
+            new_text = ""
+        res = cmd_override_set(store, target, new_text)
+        notify_desktop("KiteLink", f"Applied {target} override.")
+        trigger_shell_refresh()
+        return res
+    except Exception as e:
+        notify_desktop("KiteLink Override Error", str(e), urgent=True)
+        raise
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+
+
+def cmd_open_url(store: Store, raw_url: str) -> dict[str, Any]:
+    raw_url = raw_url.strip()
+    if os.path.isfile(raw_url):
+        res = cmd_profile_add_file(store, raw_url)
+        notify_desktop("KiteLink", f"Imported profile: {res['profile']['name']}")
+        trigger_shell_refresh()
+        return res
+    parsed = urllib.parse.urlparse(raw_url)
+    if parsed.scheme in ("clash", "clashmeta", "kitelink"):
+        qs = urllib.parse.parse_qs(parsed.query)
+        link = (qs.get("url") or [""])[0]
+        name = (qs.get("name") or [""])[0]
+        if not link:
+            raise ValueError("Missing url query parameter.")
+        res = cmd_profile_add_url(store, link, name or None)
+        notify_desktop("KiteLink", f"Imported subscription: {res['profile']['name']}")
+        trigger_shell_refresh()
+        return res
+    if parsed.scheme in ("http", "https"):
+        res = cmd_profile_add_url(store, raw_url)
+        notify_desktop("KiteLink", f"Imported subscription: {res['profile']['name']}")
+        trigger_shell_refresh()
+        return res
+    raise ValueError(f"Unsupported URL: {raw_url}")
+
+
+def read_recent_logs(store: Store, limit: int = 200) -> list[dict[str, str]]:
+    if not store.core_log.exists():
+        return []
+    lines = store.core_log.read_text(encoding="utf-8", errors="replace").splitlines()
+    out: list[dict[str, str]] = []
+    for ln in lines[-limit:]:
+        m = re.search(r'level=(\w+)\s+msg=(.*)$', ln)
+        if m:
+            lvl = m.group(1).lower()
+            msg = m.group(2).strip().strip('"')
+        else:
+            lvl = "info"
+            msg = ln.strip()
+        if msg:
+            out.append({"type": lvl, "payload": msg})
+    return out
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="kitelink-ctl")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("state")
+    sub.add_parser("env")
+    sub.add_parser("copy-export")
+    sub.add_parser("update-geo")
+    sub.add_parser("connections")
+    sub.add_parser("close-connections")
+
+    p_cc = sub.add_parser("close-connection")
+    p_cc.add_argument("id")
+
+    p_logs = sub.add_parser("logs")
+    p_logs.add_argument("--lines", type=int, default=200)
+
+    p_mode = sub.add_parser("mode")
+    p_mode.add_argument("mode", choices=["rule", "global", "direct"])
+
+    p_sel = sub.add_parser("select")
+    p_sel.add_argument("group")
+    p_sel.add_argument("node")
+
+    p_unfix = sub.add_parser("unfix")
+    p_unfix.add_argument("group")
+
+    p_tg = sub.add_parser("test-group")
+    p_tg.add_argument("group")
+
+    p_tn = sub.add_parser("test-node")
+    p_tn.add_argument("node")
+
+    p_core = sub.add_parser("core")
+    p_core.add_argument(
+        "action", choices=["prepare", "start", "stop", "restart", "reload"]
+    )
+    p_core.add_argument("--user", action="store_true")
+
+    p_proxy = sub.add_parser("proxy")
+    p_proxy.add_argument("action", choices=["on", "off", "toggle", "status"])
+
+    p_prof = sub.add_parser("profile")
+    prof_sub = p_prof.add_subparsers(dest="paction", required=True)
+    pa = prof_sub.add_parser("activate")
+    pa.add_argument("id")
+    pu = prof_sub.add_parser("add-url")
+    pu.add_argument("url")
+    pu.add_argument("--name", default="")
+    pf = prof_sub.add_parser("add-file")
+    pf.add_argument("path")
+    pup = prof_sub.add_parser("update")
+    pup.add_argument("id")
+    prof_sub.add_parser("update-all")
+    prof_sub.add_parser("auto-update")
+    pe = prof_sub.add_parser("edit")
+    pe.add_argument("id")
+    pe.add_argument("--json", required=True)
+    pd = prof_sub.add_parser("delete")
+    pd.add_argument("id")
+
+    p_ov = sub.add_parser("override")
+    ov_sub = p_ov.add_subparsers(dest="oaction", required=True)
+    og = ov_sub.add_parser("get")
+    og.add_argument("target")
+    oset = ov_sub.add_parser("set")
+    oset.add_argument("target")
+    oset.add_argument("file")
+    oedit = ov_sub.add_parser("edit")
+    oedit.add_argument("target")
+
+    p_set = sub.add_parser("settings")
+    p_set.add_argument("--json", required=True)
+
+    p_open = sub.add_parser("open-url")
+    p_open.add_argument("url")
+
+    args = parser.parse_args()
+    store = Store()
+
+    try:
+        res: Any = {"ok": True}
+        if args.cmd == "state":
+            res = get_state(store)
+        elif args.cmd == "env":
+            s = store.load_settings()
+            p = int(s["core"].get("mixedPort", 7890))
+            print(
+                f"export https_proxy=http://127.0.0.1:{p} "
+                f"http_proxy=http://127.0.0.1:{p} "
+                f"all_proxy=socks5://127.0.0.1:{p}"
+            )
+            return 0
+        elif args.cmd == "copy-export":
+            s = store.load_settings()
+            p = int(s["core"].get("mixedPort", 7890))
+            cmd_text = (
+                f"export https_proxy=http://127.0.0.1:{p} "
+                f"http_proxy=http://127.0.0.1:{p} "
+                f"all_proxy=socks5://127.0.0.1:{p}"
+            )
+            if shutil.which("wl-copy"):
+                subprocess.run(["wl-copy", cmd_text], check=False)
+            res = {"ok": True, "text": cmd_text}
+        elif args.cmd == "mode":
+            s = store.load_settings()
+            s["core"]["mode"] = args.mode
+            store.save_settings(s)
+            try:
+                api_for(store, s).patch_mode(args.mode)
+            except Exception:
+                pass
+            res = {"ok": True, "mode": args.mode}
+        elif args.cmd == "select":
+            s = store.load_settings()
+            profiles = store.load_profiles()
+            api_for(store, s).select(args.group, args.node)
+            for p in profiles:
+                if p.get("id") == s.get("activeProfileID"):
+                    sel = p.setdefault("selections", {})
+                    sel[args.group] = args.node
+                    break
+            store.save_profiles(profiles)
+            res = {"ok": True}
+        elif args.cmd == "unfix":
+            s = store.load_settings()
+            profiles = store.load_profiles()
+            api_for(store, s).unfix(args.group)
+            for p in profiles:
+                if p.get("id") == s.get("activeProfileID"):
+                    (p.get("selections") or {}).pop(args.group, None)
+                    break
+            store.save_profiles(profiles)
+            res = {"ok": True}
+        elif args.cmd == "test-group":
+            s = store.load_settings()
+            delays = api_for(store, s).delay_group(
+                args.group,
+                str(s["core"].get("latencyURL", "https://www.gstatic.com/generate_204")),
+                int(s["core"].get("latencyTimeoutMs", 5000)),
+            )
+            res = {"ok": True, "delays": delays}
+        elif args.cmd == "test-node":
+            s = store.load_settings()
+            d = api_for(store, s).delay_node(
+                args.node,
+                str(s["core"].get("latencyURL", "https://www.gstatic.com/generate_204")),
+                int(s["core"].get("latencyTimeoutMs", 5000)),
+            )
+            res = {"ok": True, "delay": d}
+        elif args.cmd == "core":
+            s = store.load_settings()
+            profiles = store.load_profiles()
+            if args.action == "prepare":
+                prof = active_profile(s, profiles)
+                if not prof:
+                    raise RuntimeError("No profile available.")
+                prepare_runtime_config(store, s, prof)
+                res = {"ok": True, "config": str(store.runtime_config)}
+            elif args.action == "start":
+                res = core_start(store, s, profiles)
+            elif args.action == "stop":
+                res = core_stop(store, s, user_stop=args.user)
+            elif args.action == "restart":
+                res = core_start(store, s, profiles)
+            elif args.action == "reload":
+                res = core_reload(store, s, profiles)
+        elif args.cmd == "proxy":
+            s = store.load_settings()
+            profiles = store.load_profiles()
+            port = int(s["core"].get("mixedPort", 7890))
+            if args.action == "status":
+                res = {
+                    "desired": bool(s.get("systemProxy")),
+                    "actual": is_system_proxy_enabled(port),
+                    "port": port,
+                }
+            else:
+                want = (
+                    (not bool(s.get("systemProxy")))
+                    if args.action == "toggle"
+                    else (args.action == "on")
+                )
+                if want:
+                    s["systemProxy"] = True
+                    store.save_settings(s)
+                    try:
+                        if not api_for(store, s).ping():
+                            core_start(store, s, profiles)
+                        else:
+                            enable_system_proxy(
+                                store, port, s.get("bypass", DEFAULT_BYPASS)
+                            )
+                    except Exception:
+                        s["systemProxy"] = False
+                        store.save_settings(s)
+                        disable_system_proxy(store, port)
+                        raise
+                else:
+                    s["systemProxy"] = False
+                    store.save_settings(s)
+                    disable_system_proxy(store, port)
+                res = {"ok": True, "systemProxy": want}
+        elif args.cmd == "profile":
+            s = store.load_settings()
+            profiles = store.load_profiles()
+            if args.paction == "activate":
+                if not any(p.get("id") == args.id for p in profiles):
+                    raise RuntimeError(f"Profile {args.id} not found.")
+                s["activeProfileID"] = args.id
+                store.save_settings(s)
+                core_reload(store, s, profiles)
+                res = {"ok": True, "activeProfileID": args.id}
+            elif args.paction == "add-url":
+                res = cmd_profile_add_url(store, args.url, args.name or None)
+            elif args.paction == "add-file":
+                res = cmd_profile_add_file(store, args.path)
+            elif args.paction == "update":
+                res = cmd_profile_update(store, args.id)
+            elif args.paction == "update-all":
+                results = []
+                for p in profiles:
+                    if p.get("url"):
+                        results.append(cmd_profile_update(store, p["id"], quiet=True))
+                res = {"ok": True, "results": results}
+            elif args.paction == "auto-update":
+                if not s.get("autoUpdateProfiles", True):
+                    res = {"ok": True, "updated": 0}
+                else:
+                    updated = 0
+                    now = dt.datetime.now(dt.timezone.utc)
+                    for p in profiles:
+                        if not p.get("url") or not p.get("autoUpdate", True):
+                            continue
+                        hrs = int(p.get("updateIntervalHours") or 24)
+                        last = parse_iso(p.get("updatedAt"))
+                        if last is None or (now - last).total_seconds() >= hrs * 3600:
+                            r = cmd_profile_update(store, p["id"], quiet=True)
+                            if r.get("ok"):
+                                updated += 1
+                    res = {"ok": True, "updated": updated}
+            elif args.paction == "edit":
+                patch = json.loads(args.json)
+                idx = next((i for i, p in enumerate(profiles) if p.get("id") == args.id), None)
+                if idx is None:
+                    raise RuntimeError(f"Profile {args.id} not found.")
+                for k in (
+                    "name",
+                    "url",
+                    "updateIntervalHours",
+                    "autoUpdate",
+                    "updateThroughProxy",
+                    "userAgent",
+                ):
+                    if k in patch:
+                        if patch[k] is None or patch[k] == "":
+                            profiles[idx].pop(k, None)
+                        else:
+                            profiles[idx][k] = patch[k]
+                store.save_profiles(profiles)
+                res = {"ok": True, "profile": profiles[idx]}
+            elif args.paction == "delete":
+                profiles = [p for p in profiles if p.get("id") != args.id]
+                store.save_profiles(profiles)
+                store.remove_profile_files(args.id)
+                if s.get("activeProfileID") == args.id:
+                    s["activeProfileID"] = profiles[0]["id"] if profiles else None
+                    store.save_settings(s)
+                    if profiles:
+                        core_reload(store, s, profiles)
+                    else:
+                        core_stop(store, s, user_stop=True)
+                res = {"ok": True}
+        elif args.cmd == "override":
+            if args.oaction == "get":
+                text = store.override_text(None if args.target == "global" else args.target)
+                res = {"ok": True, "text": text}
+            elif args.oaction == "set":
+                text = Path(args.file).read_text(encoding="utf-8")
+                res = cmd_override_set(store, args.target, text)
+            elif args.oaction == "edit":
+                res = cmd_override_edit(store, args.target)
+        elif args.cmd == "settings":
+            s = store.load_settings()
+            profiles = store.load_profiles()
+            patch = json.loads(args.json)
+            old_core = dict(s["core"])
+            old_bypass = s.get("bypass")
+            if isinstance(patch.get("core"), dict):
+                s["core"].update(patch["core"])
+            for k in (
+                "autoUpdateProfiles",
+                "bypass",
+                "launchAtLogin",
+                "startProxyOnLaunch",
+                "subscriptionUserAgent",
+            ):
+                if k in patch:
+                    s[k] = patch[k]
+            store.save_settings(s)
+
+            listener_changed = (
+                old_core.get("mixedPort") != s["core"].get("mixedPort")
+                or old_core.get("controllerPort") != s["core"].get("controllerPort")
+                or old_core.get("allowLAN") != s["core"].get("allowLAN")
+            )
+            core_changed = old_core != s["core"]
+
+            if listener_changed and api_for(store, {**s, "core": old_core}).ping():
+                # Update system proxy if port changed
+                if s.get("systemProxy"):
+                    disable_system_proxy(store, int(old_core.get("mixedPort", 7890)))
+                core_start(store, s, profiles)
+            elif core_changed and api_for(store, s).ping():
+                core_reload(store, s, profiles)
+            elif old_bypass != s.get("bypass") and s.get("systemProxy"):
+                enable_system_proxy(
+                    store, int(s["core"].get("mixedPort", 7890)), s.get("bypass", DEFAULT_BYPASS)
+                )
+            res = {"ok": True, "settings": s}
+        elif args.cmd == "update-geo":
+            s = store.load_settings()
+            api_for(store, s).update_geo()
+            res = {"ok": True}
+        elif args.cmd == "logs":
+            res = {"ok": True, "lines": read_recent_logs(store, args.lines)}
+        elif args.cmd == "connections":
+            s = store.load_settings()
+            res = api_for(store, s).connections()
+        elif args.cmd == "close-connections":
+            s = store.load_settings()
+            api_for(store, s).close_all_connections()
+            res = {"ok": True}
+        elif args.cmd == "close-connection":
+            s = store.load_settings()
+            api_for(store, s).close_connection(args.id)
+            res = {"ok": True}
+        elif args.cmd == "open-url":
+            res = cmd_open_url(store, args.url)
+
+        print(json.dumps(res, ensure_ascii=False))
+        return 0
+    except Exception as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

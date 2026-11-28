@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "kitelink",
+  "name": "KiteLink",
+  "version": "0.1.0",
+  "author": "KiteLink",
+  "license": "MIT",
+  "description": "Native proxy client for Clash and mihomo profiles in the Omarchy bar.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "KiteLink",
+    "description": "Switch nodes, modes, subscriptions, and system proxy for Clash/mihomo.",
+    "category": "Network",
+    "aliases": [
+      "proxy",
+      "mihomo",
+      "clash"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "pollIntervalMs": 3000
+    },
+    "schema": [
+      {
+        "key": "pollIntervalMs",
+        "type": "integer",
+        "label": "Status poll interval (ms)",
+        "min": 1000,
+        "max": 15000,
+        "step": 500,
+        "defaultValue": 3000
+      }
+    ]
+  }
+}

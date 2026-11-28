@@ -10,7 +10,8 @@ proxy client: **import a subscription** and **choose a node**. Everything else s
 for it.
 
 - **macOS** — SwiftUI, in this repository today (`macos/`), Apple silicon, macOS 14+
-- **iOS, Windows, Linux, Android** — planned as native apps in this same repository, sharing the profile format,
+- **Omarchy (Linux)** — native Omarchy 4.0 Quickshell bar widget, popup panel & systemd core controller (`omarchy/`)
+- **iOS, Windows, Android** — planned as native apps in this same repository, sharing the profile format,
   the override format and the design
 
 ## What it does
@@ -80,6 +81,7 @@ core/               which mihomo is shipped (mihomo.version) and the script that
 docs/               design notes, a sample profile, screenshots
 packages/KiteKit/   Swift package shared by the Apple apps: profiles, subscriptions, overrides, the mihomo API client
 macos/              the macOS app (SwiftUI; project.yml → xcodegen)
+omarchy/            the Omarchy 4.0 (Linux) native Quickshell plugin, CLI controller, and systemd service
 ```
 
 Other platforms get their own top-level directory (`ios/`, `windows/`, …) next to `macos/`.

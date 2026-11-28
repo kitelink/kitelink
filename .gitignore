@@ -8,6 +8,8 @@ xcuserdata/
 .DS_Store
 *.dmg
 dist/
+__pycache__/
+*.pyc
 
 # logo studies that were not chosen (kept locally only)
 brand/explorations/

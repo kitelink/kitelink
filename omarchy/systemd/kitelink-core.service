@@ -1,0 +1,16 @@
+[Unit]
+Description=KiteLink Proxy Core (mihomo)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+LimitNPROC=4096
+LimitNOFILE=65536
+Restart=on-failure
+RestartSec=2s
+ExecStartPre=%h/.local/bin/kitelink-ctl core prepare
+ExecStart=/bin/sh -c 'BIN="$HOME/.local/share/kitelink/core/mihomo"; [ -x "$BIN" ] || BIN="$HOME/.local/bin/mihomo"; [ -x "$BIN" ] || BIN="$(command -v mihomo)"; exec "$BIN" -d "$HOME/.local/share/kitelink/core" -f "$HOME/.local/share/kitelink/core/config.yaml" >> "$HOME/.local/share/kitelink/logs/core.log" 2>&1'
+
+[Install]
+WantedBy=default.target

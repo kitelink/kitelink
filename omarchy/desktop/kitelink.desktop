@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=KiteLink
+Comment=Native proxy client for Clash / mihomo profiles
+Exec=@HOME@/.local/bin/kitelink-ctl open-url %u
+NoDisplay=true
+Terminal=false
+MimeType=x-scheme-handler/clash;x-scheme-handler/clashmeta;x-scheme-handler/kitelink;

@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Privileged helper for KiteLink System Proxy on Omarchy / Linux.
+# Writes or removes a Chromium/Chrome/Brave/Edge managed proxy policy file
+# so browsers running under Hyprland (where Chromium ignores GNOME gsettings)
+# pick up proxy changes live without restarting.
+set -euo pipefail
+
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fi
+
+POLICY_DIRS=(
+  /etc/chromium/policies/managed
+  /etc/opt/chrome/policies/managed
+  /etc/brave/policies/managed
+  /etc/opt/edge/policies/managed
+)
+
+PACKAGED_PATH=/usr/local/bin/kitelink-browser-proxy
+POLICY_FILE=kitelink-proxy.json
+
+usage() {
+  echo "Usage: kitelink-browser-proxy on <port> [bypass] | off" >&2
+}
+
+action="${1:-}"
+port=""
+bypass="127.0.0.1,localhost,*.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,<local>"
+
+case "$action" in
+  on)
+    if (( $# < 2 || $# > 3 )); then
+      usage
+      exit 1
+    fi
+    port="$2"
+    if [[ ! $port =~ ^[0-9]{1,5}$ ]] || (( port < 1 || port > 65535 )); then
+      echo "kitelink-browser-proxy: invalid port '$port'" >&2
+      exit 1
+    fi
+    if (( $# == 3 )) && [[ -n $3 ]]; then
+      bypass="$3"
+      bypass_re='^[A-Za-z0-9.,*:;_/<>-]+$'
+      if [[ ! $bypass =~ $bypass_re ]]; then
+        echo "kitelink-browser-proxy: invalid bypass list" >&2
+        exit 1
+      fi
+    fi
+    ;;
+  off)
+    if (( $# != 1 )); then
+      usage
+      exit 1
+    fi
+    ;;
+  *)
+    usage
+    exit 1
+    ;;
+esac
+
+if (( EUID != 0 )); then
+  if sudo -n -l -l "$PACKAGED_PATH" "$@" 2>/dev/null | grep -q '!authenticate'; then
+    exec sudo -n "$PACKAGED_PATH" "$@"
+  else
+    exec pkexec "$PACKAGED_PATH" "$@"
+  fi
+fi
+
+staged=""
+cleanup() {
+  if [[ -n $staged ]]; then
+    rm -f "$staged"
+  fi
+}
+trap cleanup EXIT
+
+failed=0
+for policy_dir in "${POLICY_DIRS[@]}"; do
+  [[ -d $policy_dir && ! -L $policy_dir ]] || continue
+  dest="$policy_dir/$POLICY_FILE"
+
+  if [[ $action == "off" ]]; then
+    if [[ -e $dest || -L $dest ]]; then
+      rm -f -- "$dest" || failed=1
+    fi
+    continue
+  fi
+
+  staged="$(mktemp)" || { failed=1; continue; }
+  printf '{\n  "ProxySettings": {\n    "ProxyMode": "fixed_servers",\n    "ProxyServer": "http=127.0.0.1:%s;https=127.0.0.1:%s;socks=socks5://127.0.0.1:%s",\n    "ProxyBypassList": "%s"\n  }\n}\n' \
+    "$port" "$port" "$port" "$bypass" > "$staged"
+
+  if [[ -L $dest || -d $dest ]]; then
+    rm -rf -- "$dest" || { failed=1; continue; }
+  fi
+
+  if ! install -m 0644 -o root -g root -T "$staged" "$dest"; then
+    failed=1
+  fi
+  rm -f "$staged"
+  staged=""
+done
+
+exit "$failed"
