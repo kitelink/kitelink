@@ -131,10 +131,15 @@ public final class KiteVpnService extends VpnService {
             String secret = store.getOrCreateSecret();
             String globalOv = store.readOverride("global");
             String profOv = store.readOverride(prof.id);
+            Models.TailnetSnapshot tailnetSnap = store.loadTailnetSnapshot();
+            if (settings.tailscale.enabled && (settings.tailscale.hostname == null || settings.tailscale.hostname.trim().isEmpty())) {
+                settings.tailscale.hostname = KiteController.defaultDeviceHostname();
+                store.saveSettings(settings);
+            }
 
-            // Validate merged YAML first (with tun.enable=false because fd 3 isn't open during -t)
+            // Validate merged YAML first
             String checkYaml = ConfigBuilder.buildRuntimeConfig(
-                    profileYaml, globalOv, profOv, settings.core, secret, false);
+                    profileYaml, globalOv, profOv, settings.core, settings.tailscale, tailnetSnap, secret, false);
             File checkFile = new File(store.getCoreDir(), "config.check.yaml");
             KiteStore.atomicWrite(checkFile, checkYaml);
             try {
@@ -149,9 +154,9 @@ public final class KiteVpnService extends VpnService {
                 checkFile.delete();
             }
 
-            // Write runtime config (mihomo runs mixed-port + DNS + sniffer; hev-socks5-tunnel bridges TUN fd)
+            // Write runtime config (mihomo runs mixed-port + DNS + sniffer + optional tsnet; hev-socks5-tunnel bridges TUN fd)
             String runtimeYaml = ConfigBuilder.buildRuntimeConfig(
-                    profileYaml, globalOv, profOv, settings.core, secret, false);
+                    profileYaml, globalOv, profOv, settings.core, settings.tailscale, tailnetSnap, secret, false);
             KiteStore.atomicWrite(store.getRuntimeConfigFile(), runtimeYaml);
 
             // Spawn mihomo first so 127.0.0.1:mixedPort is ready before TUN traffic flows
@@ -283,6 +288,11 @@ public final class KiteVpnService extends VpnService {
             postNotification("KiteLink · " + capitalize(settings.core.mode), activeDisplay);
             ctrl.onVpnStateChanged("running", null);
             KiteTileService.requestTileSync(this);
+
+            // Wake up embedded mihomo tsnet immediately if Tailscale is enabled
+            if (settings.tailscale.enabled) {
+                ctrl.kickTailscaleStartupAsync();
+            }
         } catch (Exception e) {
             Log.e(TAG, "Failed to start KiteVpnService", e);
             teardownCoreOnly();

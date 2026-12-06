@@ -111,12 +111,25 @@ public final class ConfigBuilder {
         }
     }
 
+    public static String buildRuntimeConfig(
+            String profileYaml,
+            String globalOverride,
+            String profileOverride,
+            Models.CoreSettings core,
+            String secret,
+            boolean enableTun
+    ) {
+        return buildRuntimeConfig(profileYaml, globalOverride, profileOverride, core, null, null, secret, enableTun);
+    }
+
     @SuppressWarnings("unchecked")
     public static String buildRuntimeConfig(
             String profileYaml,
             String globalOverride,
             String profileOverride,
             Models.CoreSettings core,
+            Models.TailscaleSettings tailscale,
+            Models.TailnetSnapshot tailnetSnapshot,
             String secret,
             boolean enableTun
     ) {
@@ -222,6 +235,88 @@ public final class ConfigBuilder {
         }
         root.put("tun", tun);
 
+        // Embedded Tailscale (mihomo native tsnet) integration
+        if (tailscale != null && tailscale.enabled) {
+            injectTailscale(root, dns, tailscale, tailnetSnapshot);
+        }
+
         return createYaml().dump(root);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void injectTailscale(
+            Map<String, Object> root,
+            Map<String, Object> dns,
+            Models.TailscaleSettings ts,
+            Models.TailnetSnapshot snap
+    ) {
+        final String proxyName = "Tailscale";
+
+        // 1. Add/replace native mihomo tailscale proxy outbound
+        List<Object> proxies = (root.get("proxies") instanceof List)
+                ? new ArrayList<>((List<Object>) root.get("proxies"))
+                : new ArrayList<>();
+        proxies.removeIf(item -> (item instanceof Map) && proxyName.equals(((Map<?, ?>) item).get("name")));
+
+        Map<String, Object> tsProxy = new LinkedHashMap<>();
+        tsProxy.put("name", proxyName);
+        tsProxy.put("type", "tailscale");
+        if (ts.hostname != null && !ts.hostname.trim().isEmpty()) {
+            tsProxy.put("hostname", ts.hostname.trim());
+        }
+        if (ts.authKey != null && !ts.authKey.trim().isEmpty()) {
+            tsProxy.put("auth-key", ts.authKey.trim());
+        }
+        if (ts.controlURL != null && !ts.controlURL.trim().isEmpty()) {
+            tsProxy.put("control-url", ts.controlURL.trim());
+        }
+        tsProxy.put("state-dir", "tailscale");
+        tsProxy.put("udp", true);
+        tsProxy.put("accept-routes", ts.acceptRoutes);
+        if (ts.exitNode != null && !ts.exitNode.trim().isEmpty()) {
+            tsProxy.put("exit-node", ts.exitNode.trim());
+            tsProxy.put("exit-node-allow-lan-access", ts.exitNodeAllowLAN);
+        }
+        if (ts.dialerProxy != null && !ts.dialerProxy.trim().isEmpty()) {
+            tsProxy.put("dialer-proxy", ts.dialerProxy.trim());
+        }
+        proxies.add(tsProxy);
+        root.put("proxies", proxies);
+
+        // 2. Wire native MagicDNS (tailscale://Tailscale) in nameserver-policy
+        Map<String, Object> policy = (dns.get("nameserver-policy") instanceof Map)
+                ? new LinkedHashMap<>((Map<String, Object>) dns.get("nameserver-policy"))
+                : new LinkedHashMap<>();
+        policy.put("+.ts.net", "tailscale://" + proxyName);
+        if (snap != null && snap.magicDnsSuffix != null && !snap.magicDnsSuffix.isEmpty()) {
+            policy.put("+." + snap.magicDnsSuffix, "tailscale://" + proxyName);
+        }
+        dns.put("nameserver-policy", policy);
+        root.put("dns", dns);
+
+        // 3. Prepend Tailnet routing rules (and remove desktop DIRECT rules for ts.net / 100.64.0.0/10)
+        List<Object> existingRules = (root.get("rules") instanceof List)
+                ? new ArrayList<>((List<Object>) root.get("rules"))
+                : new ArrayList<>();
+        existingRules.removeIf(r -> {
+            String s = String.valueOf(r).trim();
+            return s.startsWith("DOMAIN-SUFFIX,ts.net,")
+                    || s.startsWith("IP-CIDR,100.64.0.0/10,")
+                    || s.startsWith("IP-CIDR6,fd7a:115c:a1e0::/48,");
+        });
+
+        List<Object> tsRules = new ArrayList<>();
+        tsRules.add("DOMAIN-SUFFIX,ts.net," + proxyName);
+        tsRules.add("IP-CIDR,100.64.0.0/10," + proxyName + ",no-resolve");
+        tsRules.add("IP-CIDR6,fd7a:115c:a1e0::/48," + proxyName + ",no-resolve");
+        if (snap != null && snap.peers != null) {
+            for (Models.TailscalePeer peer : snap.peers) {
+                if (peer.hostName != null && !peer.hostName.trim().isEmpty() && !peer.hostName.contains(" ")) {
+                    tsRules.add("DOMAIN," + peer.hostName.trim() + "," + proxyName);
+                }
+            }
+        }
+        tsRules.addAll(existingRules);
+        root.put("rules", tsRules);
     }
 }

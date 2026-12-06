@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Terminal
@@ -52,6 +54,7 @@ import dev.kitelink.android.ui.screens.ConsoleScreen
 import dev.kitelink.android.ui.screens.NodesScreen
 import dev.kitelink.android.ui.screens.ProfilesScreen
 import dev.kitelink.android.ui.screens.SettingsScreen
+import dev.kitelink.android.ui.screens.TailnetScreen
 import dev.kitelink.android.ui.theme.KiteLinkTheme
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
@@ -64,6 +67,7 @@ private enum class KiteDestination(
     val unselectedIcon: ImageVector,
 ) {
     NODES("nodes", "Nodes", Icons.Rounded.Public, Icons.Outlined.Public),
+    TAILNET("tailnet", "Tailnet", Icons.Rounded.Hub, Icons.Outlined.Hub),
     PROFILES("profiles", "Profiles", Icons.Rounded.Layers, Icons.Outlined.Layers),
     CONSOLE("console", "Console", Icons.Rounded.Terminal, Icons.Outlined.Terminal),
     SETTINGS("settings", "Settings", Icons.Rounded.Tune, Icons.Outlined.Tune),
@@ -278,10 +282,16 @@ private fun KiteLinkRoot(
                     tick = tick,
                     onToggleVpn = onToggleVpn,
                     onOpenProfiles = { currentDestination = KiteDestination.PROFILES },
+                    onOpenTailnet = { currentDestination = KiteDestination.TAILNET },
                     onAddSubscription = {
                         openAddProfileFlag = true
                         currentDestination = KiteDestination.PROFILES
                     },
+                )
+                KiteDestination.TAILNET -> TailnetScreen(
+                    ctrl = ctrl,
+                    tick = tick,
+                    onToggleVpn = onToggleVpn,
                 )
                 KiteDestination.PROFILES -> ProfilesScreen(
                     ctrl = ctrl,
@@ -289,6 +299,7 @@ private fun KiteLinkRoot(
                     openAddImmediately = openAddProfileFlag,
                     onConsumeOpenAdd = { openAddProfileFlag = false },
                     onPickYamlFile = onPickYamlFile,
+                    onOpenTailnet = { currentDestination = KiteDestination.TAILNET },
                 )
                 KiteDestination.CONSOLE -> ConsoleScreen(
                     ctrl = ctrl,

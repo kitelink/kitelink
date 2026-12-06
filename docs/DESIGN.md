@@ -79,9 +79,57 @@ a machine that is in use.
 views, and the menu bar extra. Debug builds include a small local HTTP driver (`KITELINK_DEBUG_PORT`) that dispatches
 real mouse and key events, used to test the app end to end from a script.
 
+## Personal connectivity utilities ("Water & Electricity")
+
+KiteLink's long-term scope is the small set of foundational personal-web utilities that behave like water and
+electricity — always on, quietly routed, and shared across every device a person owns:
+
+1. **Proxy (`Nodes`)** — public internet egress through Clash / mihomo subscriptions. Remains the default view and
+   the core identity (*"the window is the node list"*).
+2. **Mesh (`Tailnet`)** — private device-to-device connectivity over Tailscale / Headscale (`*.ts.net`,
+   `100.64.0.0/10`, MagicDNS, subnet routes, exit nodes). Implemented using mihomo's embedded `tsnet` outbound
+   (`type: tailscale` + `tailscale://Tailscale` DNS policy), so public proxy routing and private mesh networking run
+   **simultaneously inside a single tunnel / Android `VpnService`** with zero dual-VPN conflict.
+3. **AI Plans (`Profiles › AI Plans`)** — personal LLM coding-plan API aggregation (built around a local or
+   Tailnet-hosted [Magpie](https://github.com/yetone/magpie) gateway pooling Claude, OpenAI, Copilot, GLM, Kimi, etc.
+   behind one OpenAI/Anthropic-compatible endpoint). Over KiteLink's embedded Tailnet, any phone or tablet can reach
+   a desktop Magpie instance (`http://<host>.<tailnet>.ts.net:3425`) and inspect pooled models without extra setup.
+
+### Minimalism guardrails for the utility hub
+
+- **Zero clutter when unused.** If Tailscale is off, `Nodes` shows nothing extra. If Magpie is unconfigured,
+  `Profiles › AI Plans` stays a single calm card rather than a noisy telemetry dashboard.
+- **One place per mental model.** `Nodes` = where traffic goes out; `Tailnet` = your private devices;
+  `Profiles` = subscriptions & upstream sources (`Proxy` | `AI Plans`); `Console` = live diagnostics; `Settings` =
+  set-once plumbing.
+- **Shared plain-JSON schema.** Optional utilities live in `settings.json` alongside `core` so macOS, Omarchy,
+  Android, and future clients stay interoperable:
+
+  ```json
+  {
+    "core": { "mixedPort": 7890, "controllerPort": 9090, "mode": "rule" },
+    "tailscale": {
+      "enabled": false,
+      "hostname": "",
+      "authKey": "",
+      "controlURL": "",
+      "acceptRoutes": true,
+      "exitNode": "",
+      "exitNodeAllowLAN": true,
+      "dialerProxy": ""
+    },
+    "magpie": {
+      "enabled": false,
+      "endpoint": "",
+      "apiKey": ""
+    }
+  }
+  ```
+
 ## Next
 
-- Privileged helper → TUN mode, and the system proxy for non-admin users
+- Privileged helper → TUN mode on macOS, and the system proxy for non-admin users
 - Signed, notarised builds and in-app updates
+- Bring the shared `tailscale` and `magpie` utility panels to macOS and Omarchy
 - Share-link subscriptions (base64 lists) converted to a profile
 - iOS (Network Extension) on the same KiteKit

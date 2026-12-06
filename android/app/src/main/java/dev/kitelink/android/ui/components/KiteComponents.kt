@@ -132,6 +132,45 @@ fun KiteMark(
 }
 
 /**
+ * Minimalist 3x3 constellation mark for Tailscale / Tailnet mesh connectivity.
+ * Top row muted, middle row + bottom-center active (forming the classic Tailscale T-grid).
+ */
+@Composable
+fun TailscaleMark(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    active: Boolean = true,
+) {
+    Canvas(modifier = modifier) {
+        val side = minOf(size.width, size.height)
+        val ox = (size.width - side) / 2f
+        val oy = (size.height - side) / 2f
+        val step = side / 3f
+        val radius = side * 0.115f
+
+        for (row in 0 until 3) {
+            for (col in 0 until 3) {
+                val isLit = (row == 1) || (row == 2 && col == 1)
+                val alpha = when {
+                    active && isLit -> 1.0f
+                    active -> 0.28f
+                    isLit -> 0.62f
+                    else -> 0.20f
+                }
+                drawCircle(
+                    color = color.copy(alpha = alpha),
+                    radius = radius,
+                    center = Offset(
+                        x = ox + step * (col + 0.5f),
+                        y = oy + step * (row + 0.5f),
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/**
  * Official Material 3 Switch with a crisp checkmark icon inside the thumb when checked.
  */
 @Composable

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.NearMe
@@ -111,6 +112,7 @@ fun NodesScreen(
     tick: Int,
     onToggleVpn: () -> Unit,
     onOpenProfiles: () -> Unit,
+    onOpenTailnet: () -> Unit,
     onAddSubscription: () -> Unit,
 ) {
     @Suppress("UNUSED_EXPRESSION")
@@ -289,11 +291,14 @@ fun NodesScreen(
                         hasProfiles = hasProfiles,
                         title = heroTitle,
                         subtitle = heroSubtitle,
+                        tailscaleEnabled = ctrl.settings.tailscale.enabled,
+                        tailscaleState = ctrl.tailscaleState,
                         stacked = true,
                         onToggle = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggleVpn()
                         },
+                        onOpenTailnet = onOpenTailnet,
                     )
 
                     if (running && ctrl.groups.isNotEmpty()) {
@@ -544,11 +549,14 @@ fun NodesScreen(
                         hasProfiles = hasProfiles,
                         title = heroTitle,
                         subtitle = heroSubtitle,
+                        tailscaleEnabled = ctrl.settings.tailscale.enabled,
+                        tailscaleState = ctrl.tailscaleState,
                         stacked = true,
                         onToggle = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggleVpn()
                         },
+                        onOpenTailnet = onOpenTailnet,
                     )
                 }
 
@@ -816,8 +824,11 @@ private fun ConnectionHeroCard(
     hasProfiles: Boolean,
     title: String,
     subtitle: String,
+    tailscaleEnabled: Boolean = false,
+    tailscaleState: String = "off",
     stacked: Boolean = false,
     onToggle: () -> Unit,
+    onOpenTailnet: () -> Unit = {},
 ) {
     val containerColor by animateColorAsState(
         targetValue = when {
@@ -911,6 +922,56 @@ private fun ConnectionHeroCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (tailscaleEnabled) {
+                    val semantic = LocalKiteColors.current
+                    val dotColor = when {
+                        running && tailscaleState == "connected" -> semantic.latencyFast
+                        running && tailscaleState == "needs_auth" -> semantic.latencyMedium
+                        running && tailscaleState == "error" -> semantic.latencySlow
+                        else -> contentColor.copy(alpha = 0.45f)
+                    }
+                    val tsLabel = when {
+                        !running -> "Tailnet · Standby"
+                        tailscaleState == "connected" -> "Tailnet · Online"
+                        tailscaleState == "needs_auth" -> "Tailnet · Sign in"
+                        tailscaleState == "starting" -> "Tailnet · Joining…"
+                        tailscaleState == "error" -> "Tailnet · Issue"
+                        else -> "Tailnet"
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = contentColor.copy(alpha = 0.08f),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenTailnet),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
+                            )
+                            Text(
+                                text = tsLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentColor.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = contentColor.copy(alpha = 0.65f),
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
                 }
             }
         } else {

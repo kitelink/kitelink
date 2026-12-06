@@ -79,6 +79,152 @@ public final class Models {
         }
     }
 
+    public static final class TailscaleSettings {
+        public boolean enabled = false;
+        public String hostname = "";
+        public String authKey = "";
+        public String controlURL = "";
+        public boolean acceptRoutes = true;
+        public String exitNode = "";
+        public boolean exitNodeAllowLAN = true;
+        public String dialerProxy = "";
+
+        public TailscaleSettings copy() {
+            TailscaleSettings t = new TailscaleSettings();
+            t.enabled = enabled;
+            t.hostname = hostname;
+            t.authKey = authKey;
+            t.controlURL = controlURL;
+            t.acceptRoutes = acceptRoutes;
+            t.exitNode = exitNode;
+            t.exitNodeAllowLAN = exitNodeAllowLAN;
+            t.dialerProxy = dialerProxy;
+            return t;
+        }
+
+        public static TailscaleSettings fromJson(JSONObject o) {
+            TailscaleSettings t = new TailscaleSettings();
+            if (o == null) return t;
+            t.enabled = o.optBoolean("enabled", false);
+            t.hostname = cleanNull(o.optString("hostname", ""));
+            t.authKey = cleanNull(o.optString("authKey", ""));
+            t.controlURL = cleanNull(o.optString("controlURL", ""));
+            t.acceptRoutes = o.optBoolean("acceptRoutes", true);
+            t.exitNode = cleanNull(o.optString("exitNode", ""));
+            t.exitNodeAllowLAN = o.optBoolean("exitNodeAllowLAN", true);
+            t.dialerProxy = cleanNull(o.optString("dialerProxy", ""));
+            return t;
+        }
+
+        public JSONObject toJson() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("enabled", enabled);
+                o.put("hostname", hostname);
+                o.put("authKey", authKey);
+                o.put("controlURL", controlURL);
+                o.put("acceptRoutes", acceptRoutes);
+                o.put("exitNode", exitNode);
+                o.put("exitNodeAllowLAN", exitNodeAllowLAN);
+                o.put("dialerProxy", dialerProxy);
+            } catch (Exception ignored) {}
+            return o;
+        }
+    }
+
+    public static final class MagpieSettings {
+        public boolean enabled = false;
+        public String endpoint = "";
+        public String apiKey = "";
+
+        public MagpieSettings copy() {
+            MagpieSettings m = new MagpieSettings();
+            m.enabled = enabled;
+            m.endpoint = endpoint;
+            m.apiKey = apiKey;
+            return m;
+        }
+
+        public static MagpieSettings fromJson(JSONObject o) {
+            MagpieSettings m = new MagpieSettings();
+            if (o == null) return m;
+            m.enabled = o.optBoolean("enabled", false);
+            m.endpoint = cleanNull(o.optString("endpoint", ""));
+            m.apiKey = cleanNull(o.optString("apiKey", ""));
+            return m;
+        }
+
+        public JSONObject toJson() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("enabled", enabled);
+                o.put("endpoint", endpoint);
+                o.put("apiKey", apiKey);
+            } catch (Exception ignored) {}
+            return o;
+        }
+    }
+
+    public static final class TailscalePeer {
+        public String hostName = "";
+        public String dnsName = "";
+        public String os = "";
+        public String ip = "";
+        public boolean online = false;
+        public boolean exitNodeOption = false;
+        public String lastSeen = "";
+
+        public static TailscalePeer fromJson(JSONObject o) {
+            TailscalePeer p = new TailscalePeer();
+            if (o == null) return p;
+            p.hostName = cleanNull(o.optString("hostName", ""));
+            p.dnsName = cleanNull(o.optString("dnsName", ""));
+            p.os = cleanNull(o.optString("os", ""));
+            p.ip = cleanNull(o.optString("ip", ""));
+            p.online = o.optBoolean("online", false);
+            p.exitNodeOption = o.optBoolean("exitNodeOption", false);
+            p.lastSeen = cleanNull(o.optString("lastSeen", ""));
+            return p;
+        }
+
+        public JSONObject toJson() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("hostName", hostName);
+                o.put("dnsName", dnsName);
+                o.put("os", os);
+                o.put("ip", ip);
+                o.put("online", online);
+                o.put("exitNodeOption", exitNodeOption);
+                o.put("lastSeen", lastSeen);
+            } catch (Exception ignored) {}
+            return o;
+        }
+    }
+
+    public static final class TailnetSnapshot {
+        public String magicDnsSuffix = "";
+        public List<TailscalePeer> peers = new ArrayList<>();
+
+        public static TailnetSnapshot fromJson(JSONObject o) {
+            TailnetSnapshot s = new TailnetSnapshot();
+            if (o == null) return s;
+            s.magicDnsSuffix = cleanNull(o.optString("magicDnsSuffix", ""));
+            JSONArray arr = o.optJSONArray("peers");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject po = arr.optJSONObject(i);
+                    if (po != null) s.peers.add(TailscalePeer.fromJson(po));
+                }
+            }
+            return s;
+        }
+    }
+
+    private static String cleanNull(String s) {
+        return (s == null || "null".equals(s)) ? "" : s;
+    }
+
     public static final class AppSettings {
         public String activeProfileID = "";
         public boolean autoUpdateProfiles = true;
@@ -87,6 +233,8 @@ public final class Models {
         public boolean systemProxy = false;
         public List<String> bypassApps = new ArrayList<>();
         public CoreSettings core = new CoreSettings();
+        public TailscaleSettings tailscale = new TailscaleSettings();
+        public MagpieSettings magpie = new MagpieSettings();
 
         public AppSettings copy() {
             AppSettings s = new AppSettings();
@@ -97,6 +245,8 @@ public final class Models {
             s.systemProxy = systemProxy;
             s.bypassApps = new ArrayList<>(bypassApps);
             s.core = core.copy();
+            s.tailscale = tailscale.copy();
+            s.magpie = magpie.copy();
             return s;
         }
 
@@ -117,6 +267,8 @@ public final class Models {
                 }
             }
             s.core = CoreSettings.fromJson(o.optJSONObject("core"));
+            s.tailscale = TailscaleSettings.fromJson(o.optJSONObject("tailscale"));
+            s.magpie = MagpieSettings.fromJson(o.optJSONObject("magpie"));
             return s;
         }
 
@@ -132,6 +284,8 @@ public final class Models {
                 for (String pkg : bypassApps) ba.put(pkg);
                 o.put("bypassApps", ba);
                 o.put("core", core.toJson());
+                o.put("tailscale", tailscale.toJson());
+                o.put("magpie", magpie.toJson());
             } catch (Exception ignored) {}
             return o;
         }

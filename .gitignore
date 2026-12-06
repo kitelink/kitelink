@@ -12,6 +12,7 @@ __pycache__/
 *.pyc
 
 # android generated & downloaded native deps
+android/build/
 android/.build/
 android/.gradle/
 android/app/build/

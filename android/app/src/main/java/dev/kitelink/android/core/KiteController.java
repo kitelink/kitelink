@@ -3,21 +3,36 @@ package dev.kitelink.android.core;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import dev.kitelink.android.model.Models;
 import dev.kitelink.android.util.NodeName;
@@ -65,6 +80,23 @@ public final class KiteController {
     public List<Models.ConnectionItem> connections = new ArrayList<>();
     public List<Models.LogEntry> logLines = new ArrayList<>();
 
+    // Tailscale (embedded mihomo tsnet) state
+    public Models.TailnetSnapshot tailnetSnapshot = new Models.TailnetSnapshot();
+    public String tailscaleState = "off"; // off | starting | needs_auth | connected | error
+    public String tailscaleAuthUrl = "";
+    public String tailscaleSelfIp = "";
+    public String tailscaleError = "";
+    public final Map<String, Integer> peerLatencies = new ConcurrentHashMap<>();
+    public final Set<String> pingingPeers = Collections.synchronizedSet(new HashSet<>());
+
+    // AI Models / Magpie gateway state
+    public String magpieState = "unconfigured"; // unconfigured | checking | online | error
+    public List<String> magpieModels = new ArrayList<>();
+    public String magpieError = "";
+
+    private static final Pattern TS_AUTH_URL = Pattern.compile("(https://[^\\s\"']+/(?:a|auth)/[^\\s\"']+)");
+    private static final Pattern TS_IPV4 = Pattern.compile("\\b(100\\.(?:6[4-9]|[7-9]\\d|1[0-1]\\d|12[0-7])\\.\\d{1,3}\\.\\d{1,3})\\b");
+
     private boolean uiForeground = false;
     private String activeTab = "nodes";
 
@@ -74,6 +106,9 @@ public final class KiteController {
             boolean running = isCoreRunning();
             if (running) {
                 fetchConnectionsAsync();
+                if (settings.tailscale.enabled) {
+                    refreshTailscaleStatusAsync();
+                }
                 if (uiForeground) {
                     if ("nodes".equals(activeTab)) fetchProxiesAsync();
                     else if ("console".equals(activeTab)) fetchLogsAsync();
@@ -110,10 +145,18 @@ public final class KiteController {
         if (foreground) {
             if (isCoreRunning()) {
                 if ("nodes".equals(activeTab)) fetchProxiesAsync();
-                else if ("console".equals(activeTab)) {
+                else if ("tailnet".equals(activeTab) && settings.tailscale.enabled) {
+                    refreshTailscaleStatusAsync();
+                } else if ("console".equals(activeTab)) {
                     fetchLogsAsync();
                     fetchConnectionsAsync();
                 }
+            }
+            if ("profiles".equals(activeTab)
+                    && settings.magpie.endpoint != null
+                    && !settings.magpie.endpoint.trim().isEmpty()
+                    && "unconfigured".equals(magpieState)) {
+                probeMagpieGateway();
             }
         }
     }
@@ -154,9 +197,37 @@ public final class KiteController {
         return "Disconnected";
     }
 
+    public static String defaultDeviceHostname() {
+        String brand = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.trim().toLowerCase(Locale.US);
+        String model = Build.MODEL == null ? "android" : Build.MODEL.trim().toLowerCase(Locale.US);
+        String raw = model.startsWith(brand) ? model : (brand.isEmpty() ? model : (brand + "-" + model));
+        String cleaned = raw.replaceAll("[^a-z0-9-]+", "-").replaceAll("^-+|-+$", "");
+        if (cleaned.isEmpty()) cleaned = "kitelink-android";
+        return cleaned.length() > 32 ? cleaned.substring(0, 32) : cleaned;
+    }
+
+    public String getEffectiveTailscaleHostname() {
+        if (settings.tailscale.hostname != null && !settings.tailscale.hostname.trim().isEmpty()) {
+            return settings.tailscale.hostname.trim();
+        }
+        return defaultDeviceHostname();
+    }
+
     public void reloadFromDiskSync() {
         this.settings = store.loadSettings();
         this.profiles = store.loadProfiles();
+        this.tailnetSnapshot = store.loadTailnetSnapshot();
+        if (!settings.tailscale.enabled) {
+            this.tailscaleState = "off";
+            this.tailscaleAuthUrl = "";
+            this.tailscaleSelfIp = "";
+            this.tailscaleError = "";
+        }
+        if (settings.magpie.endpoint == null || settings.magpie.endpoint.trim().isEmpty()) {
+            this.magpieState = "unconfigured";
+            this.magpieModels = new ArrayList<>();
+            this.magpieError = "";
+        }
     }
 
     public void importExternalSyncAsync() {
@@ -181,6 +252,9 @@ public final class KiteController {
                 autoTestedGroups.clear();
                 fetchVersionAndProxiesAsync();
                 fetchConnectionsAsync();
+                if (settings.tailscale.enabled) {
+                    kickTailscaleStartupAsync();
+                }
             } else {
                 proxies = new HashMap<>();
                 groups = new ArrayList<>();
@@ -190,6 +264,8 @@ public final class KiteController {
                 lastDownTotal = -1;
                 lastUpTotal = -1;
                 connections = new ArrayList<>();
+                tailscaleState = settings.tailscale.enabled ? "off" : "off";
+                tailscaleAuthUrl = "";
             }
             if ("failed".equals(state) && error != null && !error.isEmpty()) {
                 notifyNotice(error, true);
@@ -717,7 +793,8 @@ public final class KiteController {
                 if (profYaml != null) {
                     String gOv = "global".equals(target) ? yamlText : store.readOverride("global");
                     String pOv = "global".equals(target) ? store.readOverride(checkPid) : yamlText;
-                    String trial = ConfigBuilder.buildRuntimeConfig(profYaml, gOv, pOv, settings.core, "check", false);
+                    String trial = ConfigBuilder.buildRuntimeConfig(
+                            profYaml, gOv, pOv, settings.core, settings.tailscale, tailnetSnapshot, "check", false);
                     File checkFile = new File(store.getCoreDir(), "config.check.yaml");
                     KiteStore.atomicWrite(checkFile, trial);
                     try {
@@ -782,6 +859,264 @@ public final class KiteController {
                     setBusy(false);
                     notifyNotice("Geo update failed: " + e.getMessage(), true);
                 });
+            }
+        });
+    }
+
+    // -------------------------------------------------------- Tailscale (mihomo tsnet)
+
+    public void toggleTailscale(boolean enabled) {
+        Models.AppSettings next = settings.copy();
+        next.tailscale.enabled = enabled;
+        if (enabled && (next.tailscale.hostname == null || next.tailscale.hostname.trim().isEmpty())) {
+            next.tailscale.hostname = defaultDeviceHostname();
+        }
+        this.settings = next;
+        store.saveSettings(next);
+        if (!enabled) {
+            tailscaleState = "off";
+            tailscaleAuthUrl = "";
+            tailscaleError = "";
+        } else if (isCoreRunning()) {
+            tailscaleState = "starting";
+        }
+        notifyChanged();
+        if (isCoreRunning()) {
+            notifyNotice(enabled ? "Enabling Tailnet inside tunnel…" : "Disabling Tailnet…", false);
+            restartVpn();
+        } else if (enabled) {
+            notifyNotice("Tailnet enabled. Connect VPN to join your tailnet.", false);
+        }
+    }
+
+    public void updateTailscaleSettings(Models.TailscaleSettings updated) {
+        Models.AppSettings next = settings.copy();
+        next.tailscale = updated.copy();
+        if (next.tailscale.hostname == null || next.tailscale.hostname.trim().isEmpty()) {
+            next.tailscale.hostname = defaultDeviceHostname();
+        }
+        this.settings = next;
+        store.saveSettings(next);
+        notifyChanged();
+        if (isCoreRunning() && next.tailscale.enabled) {
+            tailscaleState = "starting";
+            notifyNotice("Applying Tailnet settings…", false);
+            restartVpn();
+        } else {
+            notifyNotice("Tailnet settings saved.", false);
+        }
+    }
+
+    public void resetTailscaleNode() {
+        io.execute(() -> {
+            store.resetTailscaleState();
+            mainHandler.post(() -> {
+                tailscaleAuthUrl = "";
+                tailscaleSelfIp = "";
+                tailscaleError = "";
+                tailscaleState = settings.tailscale.enabled && isCoreRunning() ? "starting" : "off";
+                notifyNotice("Cleared Tailscale node identity.", false);
+                notifyChanged();
+                if (isCoreRunning() && settings.tailscale.enabled) {
+                    restartVpn();
+                }
+            });
+        });
+    }
+
+    public void kickTailscaleStartupAsync() {
+        if (!settings.tailscale.enabled || (!isCoreRunning() && !KiteVpnService.isServiceRunning())) return;
+        mainHandler.post(() -> {
+            tailscaleState = "starting";
+            tailscaleError = "";
+            notifyChanged();
+        });
+        io.execute(() -> {
+            try {
+                // Dialing the Tailscale outbound once wakes up mihomo's lazy tsnet.Server
+                api().delayNode("Tailscale", "http://100.100.100.100", 4000);
+            } catch (Exception ignored) {
+                // Expected when awaiting OAuth or 100.100.100.100 returns non-204
+            }
+            refreshTailscaleStatusAsync();
+        });
+    }
+
+    public void refreshTailscaleStatusAsync() {
+        if (!settings.tailscale.enabled || !isCoreRunning()) return;
+        io.execute(() -> {
+            List<Models.LogEntry> logs = store.readRecentLogs(200);
+            String foundAuth = "";
+            String foundIp = tailscaleSelfIp;
+            String foundErr = "";
+            boolean sawRunning = false;
+            boolean sawNeedsLogin = false;
+
+            for (Models.LogEntry e : logs) {
+                String p = e.payload == null ? "" : e.payload;
+                if (!p.contains("[Tailscale]")) continue;
+                Matcher um = TS_AUTH_URL.matcher(p);
+                if (um.find()) {
+                    foundAuth = um.group(1);
+                    sawNeedsLogin = true;
+                    sawRunning = false;
+                }
+                if (p.contains("NeedsLogin")) {
+                    sawNeedsLogin = true;
+                    sawRunning = false;
+                }
+                if (p.contains("AuthLoop: state is Running") || p.contains("netmap: got new") || p.contains("Listening on") || p.contains("Tailscale up")) {
+                    sawRunning = true;
+                    sawNeedsLogin = false;
+                }
+                Matcher ipm = TS_IPV4.matcher(p);
+                if (ipm.find()) {
+                    String ip = ipm.group(1);
+                    if (!"100.100.100.100".equals(ip)) {
+                        foundIp = ip;
+                    }
+                }
+                if ("error".equalsIgnoreCase(e.type) || p.contains("authkey") && p.contains("invalid")) {
+                    foundErr = p;
+                }
+            }
+
+            boolean hasState = store.hasTailscaleState();
+            String nextState;
+            if (sawRunning || (hasState && !sawNeedsLogin && foundAuth.isEmpty())) {
+                nextState = "connected";
+                foundAuth = "";
+            } else if (sawNeedsLogin || !foundAuth.isEmpty()) {
+                nextState = "needs_auth";
+            } else if (!foundErr.isEmpty()) {
+                nextState = "error";
+            } else {
+                nextState = "starting";
+            }
+
+            final String fState = nextState;
+            final String fAuth = foundAuth;
+            final String fIp = foundIp;
+            final String fErr = foundErr;
+            mainHandler.post(() -> {
+                boolean changed = !fState.equals(tailscaleState)
+                        || !fAuth.equals(tailscaleAuthUrl)
+                        || !fIp.equals(tailscaleSelfIp)
+                        || !fErr.equals(tailscaleError);
+                tailscaleState = fState;
+                tailscaleAuthUrl = fAuth;
+                tailscaleSelfIp = fIp;
+                tailscaleError = fErr;
+                if (changed) notifyChanged();
+            });
+        });
+    }
+
+    public void pingTailnetPeer(String peerKey, String hostOrIp) {
+        if (!isCoreRunning() || !settings.tailscale.enabled || pingingPeers.contains(peerKey)) return;
+        pingingPeers.add(peerKey);
+        notifyChanged();
+        io.execute(() -> {
+            int delayMs = -1;
+            try {
+                // Test reachability via mihomo's Tailscale outbound
+                int d = api().delayNode("Tailscale", "http://" + hostOrIp, 4000);
+                delayMs = d > 0 ? d : 0;
+            } catch (Exception e) {
+                delayMs = 0;
+            } finally {
+                peerLatencies.put(peerKey, delayMs);
+                pingingPeers.remove(peerKey);
+                notifyChanged();
+            }
+        });
+    }
+
+    // -------------------------------------------------------- AI Plans / Magpie Gateway
+
+    public void saveMagpieSettings(Models.MagpieSettings updated) {
+        Models.AppSettings next = settings.copy();
+        next.magpie = updated.copy();
+        this.settings = next;
+        store.saveSettings(next);
+        if (updated.endpoint == null || updated.endpoint.trim().isEmpty()) {
+            magpieState = "unconfigured";
+            magpieModels = new ArrayList<>();
+            magpieError = "";
+            notifyNotice("Magpie gateway cleared.", false);
+            notifyChanged();
+        } else {
+            notifyNotice("Saved Magpie gateway.", false);
+            probeMagpieGateway();
+        }
+    }
+
+    public void probeMagpieGateway() {
+        String raw = settings.magpie.endpoint == null ? "" : settings.magpie.endpoint.trim();
+        if (raw.isEmpty()) {
+            magpieState = "unconfigured";
+            magpieModels = new ArrayList<>();
+            magpieError = "";
+            notifyChanged();
+            return;
+        }
+        String base = raw.endsWith("/") ? raw.substring(0, raw.length() - 1) : raw;
+        magpieState = "checking";
+        magpieError = "";
+        notifyChanged();
+
+        io.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(base + "/v1/models");
+                // Route through mihomo mixed-port if VPN is running so Tailnet endpoints (.ts.net) resolve!
+                Proxy proxy = isCoreRunning()
+                        ? new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", settings.core.mixedPort))
+                        : Proxy.NO_PROXY;
+                conn = (HttpURLConnection) url.openConnection(proxy);
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(6000);
+                if (settings.magpie.apiKey != null && !settings.magpie.apiKey.trim().isEmpty()) {
+                    conn.setRequestProperty("Authorization", "Bearer " + settings.magpie.apiKey.trim());
+                }
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    throw new IOException("HTTP " + code);
+                }
+                String body;
+                try (InputStream is = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = is.read(buf)) > 0) out.write(buf, 0, n);
+                    body = out.toString(StandardCharsets.UTF_8.name());
+                }
+                List<String> models = new ArrayList<>();
+                JSONObject json = new JSONObject(body);
+                JSONArray data = json.optJSONArray("data");
+                if (data != null) {
+                    for (int i = 0; i < data.length(); i++) {
+                        JSONObject item = data.optJSONObject(i);
+                        if (item != null) {
+                            String id = item.optString("id", "");
+                            if (!id.isEmpty()) models.add(id);
+                        }
+                    }
+                }
+                mainHandler.post(() -> {
+                    magpieState = "online";
+                    magpieModels = models;
+                    magpieError = "";
+                    notifyChanged();
+                });
+            } catch (Exception e) {
+                String msg = e.getMessage() == null ? "Unreachable" : e.getMessage();
+                mainHandler.post(() -> {
+                    magpieState = "error";
+                    magpieError = msg;
+                    notifyChanged();
+                });
+            } finally {
+                if (conn != null) conn.disconnect();
             }
         });
     }

@@ -60,6 +60,8 @@ public final class KiteStore {
     public File getCoreDir() { return coreDir; }
     public File getSettingsFile() { return new File(rootDir, "settings.json"); }
     public File getProfilesFile() { return new File(rootDir, "profiles.json"); }
+    public File getTailnetPeersFile() { return new File(rootDir, "tailscale-peers.json"); }
+    public File getTailscaleStateDir() { return new File(coreDir, "tailscale"); }
     public File getRuntimeConfigFile() { return new File(coreDir, "config.yaml"); }
     public File getSecretFile() { return new File(coreDir, "secret"); }
     public File getCoreLogFile() { return new File(logsDir, "core.log"); }
@@ -227,6 +229,26 @@ public final class KiteStore {
         return out;
     }
 
+    public synchronized Models.TailnetSnapshot loadTailnetSnapshot() {
+        File f = getTailnetPeersFile();
+        if (!f.exists()) return new Models.TailnetSnapshot();
+        try {
+            return Models.TailnetSnapshot.fromJson(new JSONObject(readText(f)));
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to read tailscale-peers.json", e);
+            return new Models.TailnetSnapshot();
+        }
+    }
+
+    public synchronized boolean hasTailscaleState() {
+        File stateFile = new File(getTailscaleStateDir(), "tailscaled.state");
+        return stateFile.isFile() && stateFile.length() > 16;
+    }
+
+    public synchronized void resetTailscaleState() {
+        deleteRecursive(getTailscaleStateDir());
+    }
+
     public synchronized void clearLogs() {
         try {
             atomicWrite(getCoreLogFile(), "");
@@ -264,12 +286,21 @@ public final class KiteStore {
                     writeBytesAtomic(getProfilesFile(), data);
                     hasProfilesJson = true;
                     imported = true;
+                } else if ("tailscale-peers.json".equals(name)) {
+                    writeBytesAtomic(getTailnetPeersFile(), data);
+                    imported = true;
                 } else if ("settings.json".equals(name)) {
                     Models.AppSettings existing = loadSettings();
                     Models.AppSettings incoming = Models.AppSettings.fromJson(
                             new JSONObject(new String(data, StandardCharsets.UTF_8)));
                     if (incoming.bypassApps.isEmpty() && !existing.bypassApps.isEmpty()) {
                         incoming.bypassApps = new ArrayList<>(existing.bypassApps);
+                    }
+                    if (!incoming.tailscale.enabled && existing.tailscale.enabled) {
+                        incoming.tailscale = existing.tailscale.copy();
+                    }
+                    if (incoming.magpie.endpoint.isEmpty() && !existing.magpie.endpoint.isEmpty()) {
+                        incoming.magpie = existing.magpie.copy();
                     }
                     saveSettings(incoming);
                     hasSettings = true;
