@@ -257,6 +257,31 @@ public final class ClashApi {
         request("DELETE", "/connections/" + urlEncodePathSegment(id), null, 5000);
     }
 
+    /**
+     * Queries mihomo's DNS resolver (/dns/query) for an A record.
+     * Used to probe live Tailscale MagicDNS (tailscale://Tailscale) and discover this device's 100.x IP.
+     */
+    public String queryDnsA(String domain) {
+        if (domain == null || domain.trim().isEmpty()) return "";
+        String clean = domain.trim();
+        if (clean.endsWith(".")) clean = clean.substring(0, clean.length() - 1);
+        try {
+            String raw = request("GET", "/dns/query?name=" + urlEncodeQuery(clean) + "&type=A", null, 2500);
+            JSONObject root = new JSONObject(raw);
+            if (root.optInt("Status", -1) != 0) return "";
+            JSONArray ans = root.optJSONArray("Answer");
+            if (ans == null) return "";
+            for (int i = 0; i < ans.length(); i++) {
+                JSONObject item = ans.optJSONObject(i);
+                if (item != null && item.optInt("type", 0) == 1) {
+                    String data = item.optString("data", "").trim();
+                    if (!data.isEmpty()) return data;
+                }
+            }
+        } catch (Exception ignored) {}
+        return "";
+    }
+
     private static String urlEncodePathSegment(String s) {
         try {
             return URLEncoder.encode(s, "UTF-8").replace("+", "%20");

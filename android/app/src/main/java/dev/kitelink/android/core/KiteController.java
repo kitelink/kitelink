@@ -145,11 +145,13 @@ public final class KiteController {
         if (foreground) {
             if (isCoreRunning()) {
                 if ("nodes".equals(activeTab)) fetchProxiesAsync();
-                else if ("tailnet".equals(activeTab) && settings.tailscale.enabled) {
-                    refreshTailscaleStatusAsync();
-                } else if ("console".equals(activeTab)) {
+                else if ("console".equals(activeTab)) {
                     fetchLogsAsync();
                     fetchConnectionsAsync();
+                }
+                if (settings.tailscale.enabled) {
+                    refreshTailscaleStatusAsync();
+                    mainHandler.postDelayed(this::refreshTailscaleStatusAsync, 2000);
                 }
             }
             if ("profiles".equals(activeTab)
@@ -924,10 +926,26 @@ public final class KiteController {
         });
     }
 
+    public void reconnectTailscale() {
+        if (!settings.tailscale.enabled) return;
+        if (!isCoreRunning()) {
+            startVpn();
+            return;
+        }
+        tailscaleAuthUrl = "";
+        tailscaleError = "";
+        tailscaleState = "starting";
+        notifyNotice("Refreshing Tailnet session…", false);
+        notifyChanged();
+        restartVpn();
+    }
+
     public void kickTailscaleStartupAsync() {
         if (!settings.tailscale.enabled || (!isCoreRunning() && !KiteVpnService.isServiceRunning())) return;
         mainHandler.post(() -> {
-            tailscaleState = "starting";
+            if (!"connected".equals(tailscaleState)) {
+                tailscaleState = "starting";
+            }
             tailscaleError = "";
             notifyChanged();
         });
@@ -945,14 +963,25 @@ public final class KiteController {
     public void refreshTailscaleStatusAsync() {
         if (!settings.tailscale.enabled || !isCoreRunning()) return;
         io.execute(() -> {
-            List<Models.LogEntry> logs = store.readRecentLogs(200);
+            List<Models.LogEntry> logs = store.readRecentLogs(250);
+            // Only examine logs from the current mihomo run (after the last startup marker)
+            int startIdx = 0;
+            for (int i = logs.size() - 1; i >= 0; i--) {
+                String p = logs.get(i).payload == null ? "" : logs.get(i).payload;
+                if (p.contains("Start initial configuration in progress")) {
+                    startIdx = i;
+                    break;
+                }
+            }
+
             String foundAuth = "";
             String foundIp = tailscaleSelfIp;
             String foundErr = "";
             boolean sawRunning = false;
             boolean sawNeedsLogin = false;
 
-            for (Models.LogEntry e : logs) {
+            for (int i = startIdx; i < logs.size(); i++) {
+                Models.LogEntry e = logs.get(i);
                 String p = e.payload == null ? "" : e.payload;
                 if (!p.contains("[Tailscale]")) continue;
                 Matcher um = TS_AUTH_URL.matcher(p);
@@ -976,16 +1005,47 @@ public final class KiteController {
                         foundIp = ip;
                     }
                 }
-                if ("error".equalsIgnoreCase(e.type) || p.contains("authkey") && p.contains("invalid")) {
+                if ("error".equalsIgnoreCase(e.type) || (p.contains("authkey") && p.contains("invalid"))) {
                     foundErr = p;
                 }
             }
 
-            boolean hasState = store.hasTailscaleState();
+            // Authoritative check 1: persisted authenticated profile inside tailscaled.state
+            boolean hasAuthProfile = store.hasTailscaleState();
+
+            // Authoritative check 2: live MagicDNS query via mihomo's tailscale://Tailscale transport.
+            // Note: mihomo logs tsnet's "Running" transition at debug level only, so at default
+            // info log-level, live MagicDNS + tailscaled.state are the ground truth.
+            boolean dnsConnected = false;
+            try {
+                ClashApi a = api();
+                String suffix = tailnetSnapshot.magicDnsSuffix == null ? "" : tailnetSnapshot.magicDnsSuffix.trim();
+                String selfHost = getEffectiveTailscaleHostname();
+                if (!suffix.isEmpty() && !selfHost.isEmpty()) {
+                    String selfRes = a.queryDnsA(selfHost + "." + suffix);
+                    if (!selfRes.isEmpty() && TS_IPV4.matcher(selfRes).find() && !"100.100.100.100".equals(selfRes)) {
+                        foundIp = selfRes;
+                        dnsConnected = true;
+                    }
+                }
+                if (!dnsConnected && tailnetSnapshot.peers != null) {
+                    for (Models.TailscalePeer peer : tailnetSnapshot.peers) {
+                        if (peer.dnsName != null && !peer.dnsName.isEmpty()) {
+                            String peerRes = a.queryDnsA(peer.dnsName);
+                            if (!peerRes.isEmpty() && TS_IPV4.matcher(peerRes).find()) {
+                                dnsConnected = true;
+                            }
+                            break;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+
             String nextState;
-            if (sawRunning || (hasState && !sawNeedsLogin && foundAuth.isEmpty())) {
+            if (dnsConnected || hasAuthProfile || sawRunning) {
                 nextState = "connected";
                 foundAuth = "";
+                foundErr = "";
             } else if (sawNeedsLogin || !foundAuth.isEmpty()) {
                 nextState = "needs_auth";
             } else if (!foundErr.isEmpty()) {

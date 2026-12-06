@@ -242,7 +242,26 @@ public final class KiteStore {
 
     public synchronized boolean hasTailscaleState() {
         File stateFile = new File(getTailscaleStateDir(), "tailscaled.state");
-        return stateFile.isFile() && stateFile.length() > 16;
+        if (!stateFile.isFile() || stateFile.length() < 16) return false;
+        try {
+            JSONObject obj = new JSONObject(readText(stateFile));
+            // Unauthenticated tsnet writes only "_machinekey". Once authenticated,
+            // LocalBackend persists "_profiles" / "_current-profile" / "profile-*".
+            JSONArray keys = obj.names();
+            if (keys == null) return false;
+            for (int i = 0; i < keys.length(); i++) {
+                String k = keys.optString(i, "");
+                if ("_current-profile".equals(k) || "_profiles".equals(k) || k.startsWith("profile-")) {
+                    String v = obj.optString(k, "");
+                    if (!v.isEmpty() && !"null".equals(v)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     public synchronized void resetTailscaleState() {

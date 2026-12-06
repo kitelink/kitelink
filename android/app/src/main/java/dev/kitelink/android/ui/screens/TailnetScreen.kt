@@ -302,6 +302,14 @@ fun TailnetScreen(
                             Spacer(Modifier.width(8.dp))
                             Text("Use Auth Key")
                         }
+                        TextButton(
+                            onClick = { ctrl.reconnectTailscale() },
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Refresh login link")
+                        }
                     }
                 }
             }
@@ -362,7 +370,11 @@ fun TailnetScreen(
                         IconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                ctrl.kickTailscaleStartupAsync()
+                                if (tsState == "needs_auth" || tsState == "error") {
+                                    ctrl.reconnectTailscale()
+                                } else {
+                                    ctrl.refreshTailscaleStatusAsync()
+                                }
                             },
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Tailnet status")
