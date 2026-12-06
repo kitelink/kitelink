@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="16"
+        android:translateY="-1.8">
+        <!-- Bowed diamond kite sail matching macOS brand/icon.svg Dawn sweep -->
+        <path android:pathData="M54,26.8 Q66.1,33.9 75.7,48.7 Q66.1,67.5 54,84.8 Q41.9,67.5 32.3,48.7 Q41.9,33.9 54,26.8 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="32.3"
+                    android:startY="26.8"
+                    android:endX="75.7"
+                    android:endY="84.8">
+                    <item android:offset="0.0" android:color="#FFC2B0" />
+                    <item android:offset="0.38" android:color="#FF8FA8" />
+                    <item android:offset="0.68" android:color="#B79CFF" />
+                    <item android:offset="1.0" android:color="#6F94FF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Crisp continuous white spars without center circle -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.9"
+            android:strokeLineCap="round"
+            android:pathData="M54,26.8 L54,84.8 M32.3,48.7 Q54,44.4 75.7,48.7" />
+    </group>
+</vector>

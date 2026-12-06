@@ -11,5 +11,16 @@ dist/
 __pycache__/
 *.pyc
 
+# android generated & downloaded native deps
+android/.build/
+android/.gradle/
+android/app/build/
+android/app/libs/
+android/app/src/main/jniLibs/
+android/deps/
+android/local.properties
+*.apk
+*.keystore
+
 # logo studies that were not chosen (kept locally only)
 brand/explorations/
