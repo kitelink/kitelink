@@ -18,8 +18,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -85,6 +89,7 @@ fun ProfilesScreen(
     tick
 
     val context = LocalContext.current
+    val isExpanded = LocalConfiguration.current.screenWidthDp >= 840
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     var showAddSheet by remember { mutableStateOf(false) }
@@ -102,18 +107,32 @@ fun ProfilesScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("Profiles") },
-                actions = {
-                    IconButton(onClick = { overrideTarget = "global" to "Global Override" }) {
-                        Icon(Icons.Rounded.Code, contentDescription = "Global override")
-                    }
-                    IconButton(onClick = { ctrl.updateAllProfiles() }) {
-                        Icon(Icons.Rounded.Sync, contentDescription = "Update all subscriptions")
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
+            if (isExpanded) {
+                TopAppBar(
+                    title = { Text("Profiles", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) },
+                    actions = {
+                        IconButton(onClick = { overrideTarget = "global" to "Global Override" }) {
+                            Icon(Icons.Rounded.Code, contentDescription = "Global override")
+                        }
+                        IconButton(onClick = { ctrl.updateAllProfiles() }) {
+                            Icon(Icons.Rounded.Sync, contentDescription = "Update all subscriptions")
+                        }
+                    },
+                )
+            } else {
+                LargeTopAppBar(
+                    title = { Text("Profiles") },
+                    actions = {
+                        IconButton(onClick = { overrideTarget = "global" to "Global Override" }) {
+                            Icon(Icons.Rounded.Code, contentDescription = "Global override")
+                        }
+                        IconButton(onClick = { ctrl.updateAllProfiles() }) {
+                            Icon(Icons.Rounded.Sync, contentDescription = "Update all subscriptions")
+                        }
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -123,15 +142,22 @@ fun ProfilesScreen(
             )
         },
     ) { innerPadding ->
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = if (isExpanded) GridCells.Adaptive(minSize = 320.dp) else GridCells.Fixed(1),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(
+                start = if (isExpanded) 24.dp else 16.dp,
+                end = if (isExpanded) 24.dp else 16.dp,
+                top = 8.dp,
+                bottom = 96.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (ctrl.profiles.isEmpty()) {
-                item {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,

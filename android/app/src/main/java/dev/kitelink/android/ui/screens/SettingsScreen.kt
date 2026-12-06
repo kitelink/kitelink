@@ -3,6 +3,7 @@ package dev.kitelink.android.ui.screens
 import android.content.pm.ApplicationInfo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -74,7 +81,9 @@ fun SettingsScreen(
     @Suppress("UNUSED_EXPRESSION")
     tick
 
-    val context = LocalContext.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val isWideTwoCol = screenWidthDp >= 960
+    val isMediumOrWider = screenWidthDp >= 600
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val s = ctrl.settings
 
@@ -85,269 +94,310 @@ fun SettingsScreen(
 
     val transparentList = ListItemDefaults.colors(containerColor = Color.Transparent)
 
+    val vpnRoutingSection: @Composable () -> Unit = {
+        SectionTitle("VPN & Routing")
+        ExpressiveSettingsGroup(
+            items = listOf(
+                {
+                    val count = s.bypassApps.size
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable { showBypassSheet = true },
+                        leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = null) },
+                        headlineContent = { Text("Bypass Apps (Split Tunnel)") },
+                        supportingContent = {
+                            Text(
+                                if (count == 0) "All apps routed through VPN"
+                                else "$count app(s) excluded from VPN",
+                            )
+                        },
+                        trailingContent = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    )
+                },
+                {
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable { showGlobalOverride = true },
+                        leadingContent = { Icon(Icons.Rounded.Code, contentDescription = null) },
+                        headlineContent = { Text("Global YAML Override") },
+                        supportingContent = { Text("Tailscale rules, DNS & fake-ip-filter") },
+                        trailingContent = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    )
+                },
+                {
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable {
+                            if (ctrl.isCoreRunning()) ctrl.restartVpn() else ctrl.startVpn()
+                        },
+                        leadingContent = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
+                        headlineContent = { Text(if (ctrl.isCoreRunning()) "Restart Core" else "Start Core") },
+                        supportingContent = { Text("Rebuild config and restart mihomo") },
+                    )
+                },
+                {
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable { ctrl.updateGeoDatabases() },
+                        leadingContent = { Icon(Icons.Rounded.Public, contentDescription = null) },
+                        headlineContent = { Text("Update Geo Databases") },
+                        supportingContent = { Text("Refresh GeoIP & GeoSite rule files") },
+                    )
+                },
+            ),
+        )
+    }
+
+    val engineSection: @Composable () -> Unit = {
+        SectionTitle("Engine")
+        ExpressiveSettingsGroup(
+            items = listOf(
+                {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text("Log Level", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(10.dp))
+                        val levels = listOf(
+                            "silent" to "Silent",
+                            "error" to "Err",
+                            "warning" to "Warn",
+                            "info" to "Info",
+                            "debug" to "Dbg",
+                        )
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            levels.forEachIndexed { i, (v, label) ->
+                                SegmentedButton(
+                                    selected = s.core.logLevel == v,
+                                    onClick = {
+                                        val next = s.copy()
+                                        next.core.logLevel = v
+                                        ctrl.applySettings(next, true)
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(i, levels.size),
+                                    icon = {},
+                                    label = { Text(label, maxLines = 1) },
+                                )
+                            }
+                        }
+                    }
+                },
+                {
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable {
+                            val next = s.copy()
+                            next.core.ipv6 = !s.core.ipv6
+                            ctrl.applySettings(next, true)
+                        },
+                        headlineContent = { Text("IPv6 Routing") },
+                        supportingContent = { Text("Enable IPv6 inside the VPN TUN") },
+                        trailingContent = {
+                            KiteSwitch(
+                                checked = s.core.ipv6,
+                                onCheckedChange = {
+                                    val next = s.copy()
+                                    next.core.ipv6 = it
+                                    ctrl.applySettings(next, true)
+                                },
+                            )
+                        },
+                    )
+                },
+                {
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable {
+                            val next = s.copy()
+                            next.core.unifiedDelay = !s.core.unifiedDelay
+                            ctrl.applySettings(next, true)
+                        },
+                        headlineContent = { Text("Unified Delay") },
+                        supportingContent = { Text("Exclude handshake so nodes compare fairly") },
+                        trailingContent = {
+                            KiteSwitch(
+                                checked = s.core.unifiedDelay,
+                                onCheckedChange = {
+                                    val next = s.copy()
+                                    next.core.unifiedDelay = it
+                                    ctrl.applySettings(next, true)
+                                },
+                            )
+                        },
+                    )
+                },
+                {
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable {
+                            val next = s.copy()
+                            next.core.tcpConcurrent = !s.core.tcpConcurrent
+                            ctrl.applySettings(next, true)
+                        },
+                        headlineContent = { Text("TCP Concurrent") },
+                        supportingContent = { Text("Race resolved IPs in parallel") },
+                        trailingContent = {
+                            KiteSwitch(
+                                checked = s.core.tcpConcurrent,
+                                onCheckedChange = {
+                                    val next = s.copy()
+                                    next.core.tcpConcurrent = it
+                                    ctrl.applySettings(next, true)
+                                },
+                            )
+                        },
+                    )
+                },
+                {
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable {
+                            val next = s.copy()
+                            next.core.allowLAN = !s.core.allowLAN
+                            ctrl.applySettings(next, true)
+                        },
+                        headlineContent = { Text("Allow LAN") },
+                        supportingContent = { Text("Expose local mixed port on Wi-Fi") },
+                        trailingContent = {
+                            KiteSwitch(
+                                checked = s.core.allowLAN,
+                                onCheckedChange = {
+                                    val next = s.copy()
+                                    next.core.allowLAN = it
+                                    ctrl.applySettings(next, true)
+                                },
+                            )
+                        },
+                    )
+                },
+                {
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable {
+                            val next = s.copy()
+                            next.autoUpdateProfiles = !s.autoUpdateProfiles
+                            ctrl.applySettings(next, false)
+                        },
+                        headlineContent = { Text("Auto-update Subscriptions") },
+                        trailingContent = {
+                            KiteSwitch(
+                                checked = s.autoUpdateProfiles,
+                                onCheckedChange = {
+                                    val next = s.copy()
+                                    next.autoUpdateProfiles = it
+                                    ctrl.applySettings(next, false)
+                                },
+                            )
+                        },
+                    )
+                },
+            ),
+        )
+    }
+
+    val networkAboutSection: @Composable () -> Unit = {
+        SectionTitle("Network & Subscriptions")
+        ExpressiveSettingsGroup(
+            items = listOf(
+                {
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable { showPortsSheet = true },
+                        leadingContent = { Icon(Icons.Rounded.Router, contentDescription = null) },
+                        headlineContent = { Text("Listener Ports") },
+                        supportingContent = {
+                            Text("Mixed :${s.core.mixedPort}  ·  Controller :${s.core.controllerPort}")
+                        },
+                        trailingContent = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    )
+                },
+                {
+                    ListItem(
+                        colors = transparentList,
+                        modifier = Modifier.clickable { showProbeSheet = true },
+                        leadingContent = { Icon(Icons.Rounded.Speed, contentDescription = null) },
+                        headlineContent = { Text("Latency Probe & User-Agent") },
+                        supportingContent = {
+                            Text("${s.core.latencyTimeoutMs} ms · ${s.core.latencyURL}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        },
+                        trailingContent = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
+                    )
+                },
+            ),
+        )
+
+        SectionTitle("About")
+        ExpressiveSettingsGroup(
+            items = listOf(
+                {
+                    ListItem(
+                        colors = transparentList,
+                        leadingContent = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                        headlineContent = { Text("KiteLink for Android") },
+                        supportingContent = {
+                            val ver = if (ctrl.coreVersion.isNotEmpty()) "mihomo ${ctrl.coreVersion}" else "mihomo v1.19.34"
+                            Text("v0.2.0  ·  $ver")
+                        },
+                    )
+                },
+            ),
+        )
+    }
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("Settings") },
-                scrollBehavior = scrollBehavior,
-            )
+            if (isMediumOrWider) {
+                TopAppBar(
+                    title = { Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) },
+                )
+            } else {
+                LargeTopAppBar(
+                    title = { Text("Settings") },
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
-        ) {
-            item {
-                SectionTitle("VPN & Routing")
-                ExpressiveSettingsGroup(
-                    items = listOf(
-                        {
-                            val count = s.bypassApps.size
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable { showBypassSheet = true },
-                                leadingContent = { Icon(Icons.Rounded.Apps, contentDescription = null) },
-                                headlineContent = { Text("Bypass Apps (Split Tunnel)") },
-                                supportingContent = {
-                                    Text(
-                                        if (count == 0) "All apps routed through VPN"
-                                        else "$count app(s) excluded from VPN",
-                                    )
-                                },
-                                trailingContent = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
-                            )
-                        },
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable { showGlobalOverride = true },
-                                leadingContent = { Icon(Icons.Rounded.Code, contentDescription = null) },
-                                headlineContent = { Text("Global YAML Override") },
-                                supportingContent = { Text("Tailscale rules, DNS & fake-ip-filter") },
-                                trailingContent = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
-                            )
-                        },
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable {
-                                    if (ctrl.isCoreRunning()) ctrl.restartVpn() else ctrl.startVpn()
-                                },
-                                leadingContent = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
-                                headlineContent = { Text(if (ctrl.isCoreRunning()) "Restart Core" else "Start Core") },
-                                supportingContent = { Text("Rebuild config and restart mihomo") },
-                            )
-                        },
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable { ctrl.updateGeoDatabases() },
-                                leadingContent = { Icon(Icons.Rounded.Public, contentDescription = null) },
-                                headlineContent = { Text("Update Geo Databases") },
-                                supportingContent = { Text("Refresh GeoIP & GeoSite rule files") },
-                            )
-                        },
-                    ),
-                )
+        if (isWideTwoCol) {
+            Box(
+                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 1120.dp)
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        vpnRoutingSection()
+                        networkAboutSection()
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        engineSection()
+                    }
+                }
             }
-
-            item {
-                SectionTitle("Engine")
-                ExpressiveSettingsGroup(
-                    items = listOf(
-                        {
-                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                                Text("Log Level", style = MaterialTheme.typography.titleSmall)
-                                Spacer(Modifier.height(10.dp))
-                                val levels = listOf(
-                                    "silent" to "Silent",
-                                    "error" to "Err",
-                                    "warning" to "Warn",
-                                    "info" to "Info",
-                                    "debug" to "Dbg",
-                                )
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    levels.forEachIndexed { i, (v, label) ->
-                                        SegmentedButton(
-                                            selected = s.core.logLevel == v,
-                                            onClick = {
-                                                val next = s.copy()
-                                                next.core.logLevel = v
-                                                ctrl.applySettings(next, true)
-                                            },
-                                            shape = SegmentedButtonDefaults.itemShape(i, levels.size),
-                                            icon = {},
-                                            label = { Text(label, maxLines = 1) },
-                                        )
-                                    }
-                                }
-                            }
-                        },
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable {
-                                    val next = s.copy()
-                                    next.core.ipv6 = !s.core.ipv6
-                                    ctrl.applySettings(next, true)
-                                },
-                                headlineContent = { Text("IPv6 Routing") },
-                                supportingContent = { Text("Enable IPv6 inside the VPN TUN") },
-                                trailingContent = {
-                                    KiteSwitch(
-                                        checked = s.core.ipv6,
-                                        onCheckedChange = {
-                                            val next = s.copy()
-                                            next.core.ipv6 = it
-                                            ctrl.applySettings(next, true)
-                                        },
-                                    )
-                                },
-                            )
-                        },
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable {
-                                    val next = s.copy()
-                                    next.core.unifiedDelay = !s.core.unifiedDelay
-                                    ctrl.applySettings(next, true)
-                                },
-                                headlineContent = { Text("Unified Delay") },
-                                supportingContent = { Text("Exclude handshake so nodes compare fairly") },
-                                trailingContent = {
-                                    KiteSwitch(
-                                        checked = s.core.unifiedDelay,
-                                        onCheckedChange = {
-                                            val next = s.copy()
-                                            next.core.unifiedDelay = it
-                                            ctrl.applySettings(next, true)
-                                        },
-                                    )
-                                },
-                            )
-                        },
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable {
-                                    val next = s.copy()
-                                    next.core.tcpConcurrent = !s.core.tcpConcurrent
-                                    ctrl.applySettings(next, true)
-                                },
-                                headlineContent = { Text("TCP Concurrent") },
-                                supportingContent = { Text("Race resolved IPs in parallel") },
-                                trailingContent = {
-                                    KiteSwitch(
-                                        checked = s.core.tcpConcurrent,
-                                        onCheckedChange = {
-                                            val next = s.copy()
-                                            next.core.tcpConcurrent = it
-                                            ctrl.applySettings(next, true)
-                                        },
-                                    )
-                                },
-                            )
-                        },
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable {
-                                    val next = s.copy()
-                                    next.core.allowLAN = !s.core.allowLAN
-                                    ctrl.applySettings(next, true)
-                                },
-                                headlineContent = { Text("Allow LAN") },
-                                supportingContent = { Text("Expose local mixed port on Wi-Fi") },
-                                trailingContent = {
-                                    KiteSwitch(
-                                        checked = s.core.allowLAN,
-                                        onCheckedChange = {
-                                            val next = s.copy()
-                                            next.core.allowLAN = it
-                                            ctrl.applySettings(next, true)
-                                        },
-                                    )
-                                },
-                            )
-                        },
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable {
-                                    val next = s.copy()
-                                    next.autoUpdateProfiles = !s.autoUpdateProfiles
-                                    ctrl.applySettings(next, false)
-                                },
-                                headlineContent = { Text("Auto-update Subscriptions") },
-                                trailingContent = {
-                                    KiteSwitch(
-                                        checked = s.autoUpdateProfiles,
-                                        onCheckedChange = {
-                                            val next = s.copy()
-                                            next.autoUpdateProfiles = it
-                                            ctrl.applySettings(next, false)
-                                        },
-                                    )
-                                },
-                            )
-                        },
-                    ),
-                )
-            }
-
-            item {
-                SectionTitle("Network & Subscriptions")
-                ExpressiveSettingsGroup(
-                    items = listOf(
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable { showPortsSheet = true },
-                                leadingContent = { Icon(Icons.Rounded.Router, contentDescription = null) },
-                                headlineContent = { Text("Listener Ports") },
-                                supportingContent = {
-                                    Text("Mixed :${s.core.mixedPort}  ·  Controller :${s.core.controllerPort}")
-                                },
-                                trailingContent = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
-                            )
-                        },
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                modifier = Modifier.clickable { showProbeSheet = true },
-                                leadingContent = { Icon(Icons.Rounded.Speed, contentDescription = null) },
-                                headlineContent = { Text("Latency Probe & User-Agent") },
-                                supportingContent = {
-                                    Text("${s.core.latencyTimeoutMs} ms · ${s.core.latencyURL}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                trailingContent = { Icon(Icons.Rounded.ChevronRight, contentDescription = null) },
-                            )
-                        },
-                    ),
-                )
-            }
-
-            item {
-                SectionTitle("About")
-                ExpressiveSettingsGroup(
-                    items = listOf(
-                        {
-                            ListItem(
-                                colors = transparentList,
-                                leadingContent = { Icon(Icons.Rounded.Info, contentDescription = null) },
-                                headlineContent = { Text("KiteLink for Android") },
-                                supportingContent = {
-                                    val ver = if (ctrl.coreVersion.isNotEmpty()) "mihomo ${ctrl.coreVersion}" else "mihomo v1.19.34"
-                                    Text("v0.2.0  ·  $ver")
-                                },
-                            )
-                        },
-                    ),
-                )
+        } else {
+            Box(
+                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .widthIn(max = 680.dp)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                ) {
+                    item { vpnRoutingSection() }
+                    item { engineSection() }
+                    item { networkAboutSection() }
+                }
             }
         }
     }

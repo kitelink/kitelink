@@ -7,22 +7,23 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.graphics.Brush
-import dev.kitelink.android.ui.components.DawnBgBottom
-import dev.kitelink.android.ui.components.DawnBgTop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AssistChip
@@ -50,6 +52,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -73,8 +76,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +89,8 @@ import androidx.compose.ui.unit.sp
 import dev.kitelink.android.core.ClashApi
 import dev.kitelink.android.core.KiteController
 import dev.kitelink.android.model.Models
+import dev.kitelink.android.ui.components.DawnBgBottom
+import dev.kitelink.android.ui.components.DawnBgTop
 import dev.kitelink.android.ui.components.KiteMark
 import dev.kitelink.android.ui.components.KiteSwitch
 import dev.kitelink.android.ui.theme.LocalKiteColors
@@ -105,12 +113,14 @@ fun NodesScreen(
     onOpenProfiles: () -> Unit,
     onAddSubscription: () -> Unit,
 ) {
-    // Reading tick ensures recomposition whenever KiteController pushes state updates
     @Suppress("UNUSED_EXPRESSION")
     tick
 
     val haptic = LocalHapticFeedback.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val isExpanded = screenWidthDp >= 840
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
     var sortByLatency by rememberSaveable { mutableStateOf(false) }
@@ -152,6 +162,21 @@ fun NodesScreen(
         }
     }
 
+    val heroTitle = when {
+        running -> ctrl.getStatusLine()
+        starting -> "Connecting…"
+        failed -> "Connection failed"
+        else -> "Disconnected"
+    }
+    val heroSubtitle = when {
+        running && (ctrl.downRate > 0 || ctrl.upRate > 0) ->
+            "↓ ${NodeName.formatRate(ctrl.downRate)}   ↑ ${NodeName.formatRate(ctrl.upRate)}"
+        running -> "Mixed :${ctrl.settings.core.mixedPort}  ·  ${activeProfile?.name ?: ""}"
+        failed && ctrl.coreError.isNotEmpty() -> ctrl.coreError
+        activeProfile != null -> "Ready  ·  ${activeProfile.name}"
+        else -> "Add a subscription to get started"
+    }
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -189,7 +214,18 @@ fun NodesScreen(
                     }
                 },
                 actions = {
-                    if (running && currentGroup != null) {
+                    if (isExpanded && hasProfiles) {
+                        ModeSegmentedRow(
+                            currentMode = ctrl.settings.core.mode,
+                            onSelect = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                ctrl.setMode(it)
+                            },
+                            modifier = Modifier
+                                .padding(end = 16.dp)
+                                .width(310.dp),
+                        )
+                    } else if (!isExpanded && running && currentGroup != null) {
                         IconButton(
                             onClick = {
                                 searchExpanded = !searchExpanded
@@ -226,215 +262,547 @@ fun NodesScreen(
             )
         },
     ) { innerPadding ->
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 162.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // 1. Expressive Hero Connection Card
-            item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
-                ConnectionHeroCard(
-                    running = running,
-                    starting = starting,
-                    failed = failed,
-                    hasProfiles = hasProfiles,
-                    title = when {
-                        running -> ctrl.getStatusLine()
-                        starting -> "Connecting…"
-                        failed -> "Connection failed"
-                        else -> "Disconnected"
-                    },
-                    subtitle = when {
-                        running && (ctrl.downRate > 0 || ctrl.upRate > 0) ->
-                            "↓ ${NodeName.formatRate(ctrl.downRate)}   ↑ ${NodeName.formatRate(ctrl.upRate)}"
-                        running -> "Mixed :${ctrl.settings.core.mixedPort}  ·  ${activeProfile?.name ?: ""}"
-                        failed && ctrl.coreError.isNotEmpty() -> ctrl.coreError
-                        activeProfile != null -> "Ready  ·  ${activeProfile.name}"
-                        else -> "Add a subscription to get started"
-                    },
-                    onToggle = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onToggleVpn()
-                    },
-                )
-            }
+        if (isExpanded) {
+            val sidebarWidth = if (screenWidthDp >= 960) 310.dp else 256.dp
+            val outerPad = if (screenWidthDp >= 960) 24.dp else 16.dp
+            val paneGap = if (screenWidthDp >= 960) 20.dp else 14.dp
 
-            // 2. Onboarding Card when no profiles exist
-            if (!hasProfiles) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "onboard") {
-                    Card(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
-                    ) {
-                        Column(modifier = Modifier.padding(20.dp)) {
-                            Text(
-                                text = "Add your subscription",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "Import a Clash / mihomo subscription link or local YAML profile to start flying.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Button(onClick = onAddSubscription) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Add Subscription")
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Routing Mode Connected Button Group
-            if (hasProfiles) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "mode") {
-                    val modes = listOf(
-                        Triple("rule", "Rule", Icons.AutoMirrored.Rounded.AltRoute),
-                        Triple("global", "Global", Icons.Rounded.Public),
-                        Triple("direct", "Direct", Icons.Rounded.NearMe),
+            // Canonical Material 3 Large-Screen Two-Pane Workspace (mirrors KiteLink macOS)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(start = outerPad, end = outerPad, top = 6.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(paneGap),
+            ) {
+                // Left Pane: Connection Hero Card + Vertical Proxy Group Sidebar
+                Column(
+                    modifier = Modifier
+                        .width(sidebarWidth)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    ConnectionHeroCard(
+                        running = running,
+                        starting = starting,
+                        failed = failed,
+                        hasProfiles = hasProfiles,
+                        title = heroTitle,
+                        subtitle = heroSubtitle,
+                        stacked = true,
+                        onToggle = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onToggleVpn()
+                        },
                     )
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        modes.forEachIndexed { index, (value, label, icon) ->
-                            val selected = ctrl.settings.core.mode == value
-                            SegmentedButton(
-                                selected = selected,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    ctrl.setMode(value)
-                                },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                                icon = {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
-                }
-            }
 
-            // 4. Proxy Group Filter Chips
-            if (running && ctrl.groups.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "groups") {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        items(ctrl.groups, key = { it.name }) { group ->
-                            val selected = currentGroup?.name == group.name
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    ctrl.selectGroupTab(group.name)
-                                },
-                                label = { Text(group.name, maxLines = 1) },
-                                leadingIcon = if (selected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                        )
-                                    }
-                                } else null,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 5. Search bar & Sort / Auto-unfix toolbar
-            if (running && currentGroup != null) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "toolbar") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AnimatedVisibility(visible = searchExpanded) {
-                            OutlinedTextField(
-                                value = filterQuery,
-                                onValueChange = { filterQuery = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text("Filter ${filteredNodes.size} nodes…") },
-                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                                trailingIcon = if (filterQuery.isNotEmpty()) {
-                                    {
-                                        IconButton(onClick = { filterQuery = "" }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                                        }
-                                    }
-                                } else null,
-                                singleLine = true,
-                                shape = CircleShape,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                    if (running && ctrl.groups.isNotEmpty()) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
                         ) {
-                            Text(
-                                text = "${filteredNodes.size} nodes · Hold card to ping",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (NodeName.isAutomatic(currentGroup.type) && !currentGroup.fixed.isNullOrEmpty()) {
-                                    AssistChip(
-                                        onClick = { ctrl.unfixGroup(currentGroup.name) },
-                                        label = { Text("Auto") },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.AutoMode, contentDescription = null, modifier = Modifier.size(16.dp))
+                            LazyColumn(
+                                contentPadding = PaddingValues(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                items(ctrl.groups, key = { it.name }) { group ->
+                                    val selected = currentGroup?.name == group.name
+                                    GroupSidebarItem(
+                                        group = group,
+                                        selected = selected,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            ctrl.selectGroupTab(group.name)
                                         },
                                     )
                                 }
-                                FilterChip(
-                                    selected = sortByLatency,
-                                    onClick = { sortByLatency = !sortByLatency },
-                                    label = { Text("Latency") },
-                                    leadingIcon = {
-                                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    },
+                            }
+                        }
+                    } else if (!hasProfiles) {
+                        OnboardingCard(onAddSubscription = onAddSubscription)
+                    } else {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(20.dp)) {
+                                Text(
+                                    text = "Groups",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "Connect the tunnel to inspect proxy groups and test node latency.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                     }
                 }
 
-                // 6. Adaptive Node Cards
-                items(
-                    items = filteredNodes,
-                    key = { "${currentGroup.name}:${it.raw}" },
-                ) { item ->
-                    val selected = currentGroup.now == item.raw
-                    val testing = ctrl.testingNames.contains(item.raw)
-                    NodeCard(
-                        item = item,
-                        selected = selected,
-                        testing = testing,
-                        onSelect = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            ctrl.selectNode(currentGroup.name, item.raw)
-                        },
-                        onTest = {
+                // Right Pane: Main Node Grid Workspace
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
+                    if (running && currentGroup != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = currentGroup.name,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ) {
+                                        Text(
+                                            text = "${filteredNodes.size}",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+
+                                if (NodeName.isAutomatic(currentGroup.type) && !currentGroup.fixed.isNullOrEmpty()) {
+                                    AssistChip(
+                                        onClick = { ctrl.unfixGroup(currentGroup.name) },
+                                        label = { Text("Auto", maxLines = 1, softWrap = false) },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.AutoMode, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        },
+                                    )
+                                }
+
+                                FilterChip(
+                                    selected = sortByLatency,
+                                    onClick = { sortByLatency = !sortByLatency },
+                                    label = { Text("Latency", maxLines = 1, softWrap = false) },
+                                    leadingIcon = {
+                                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                )
+
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        ctrl.testGroup(currentGroup.name)
+                                    },
+                                    enabled = !groupTesting,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                ) {
+                                    if (groupTesting) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Ping", maxLines = 1, softWrap = false)
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = filterQuery,
+                                onValueChange = { filterQuery = it },
+                                placeholder = { Text("Filter ${filteredNodes.size} nodes… · Hold card to ping") },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                trailingIcon = if (filterQuery.isNotEmpty()) {
+                                    {
+                                        IconButton(onClick = { filterQuery = "" }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                } else null,
+                                singleLine = true,
+                                shape = CircleShape,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 176.dp),
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 12.dp),
+                        ) {
+                            items(
+                                items = filteredNodes,
+                                key = { "${currentGroup.name}:${it.raw}" },
+                            ) { item ->
+                                val selected = currentGroup.now == item.raw
+                                val testing = ctrl.testingNames.contains(item.raw)
+                                NodeCard(
+                                    item = item,
+                                    selected = selected,
+                                    testing = testing,
+                                    onSelect = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        ctrl.selectNode(currentGroup.name, item.raw)
+                                    },
+                                    onTest = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        ctrl.testNode(item.raw)
+                                    },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
+                    } else if (hasProfiles) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(32.dp),
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(24.dp),
+                                        modifier = Modifier.size(72.dp),
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(Brush.verticalGradient(listOf(DawnBgTop, DawnBgBottom))),
+                                        ) {
+                                            KiteMark(modifier = Modifier.size(46.dp), active = true)
+                                        }
+                                    }
+                                    Text(
+                                        text = if (starting) "Starting mihomo core…" else "Ready to fly",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                    )
+                                    Text(
+                                        text = activeProfile?.let { "Profile: ${it.name}" } ?: "",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (!starting) {
+                                        Button(onClick = onToggleVpn) {
+                                            Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Connect VPN")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Compact / Medium Phone & Fold Cover Single-Pane Layout
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 162.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
+                    ConnectionHeroCard(
+                        running = running,
+                        starting = starting,
+                        failed = failed,
+                        hasProfiles = hasProfiles,
+                        title = heroTitle,
+                        subtitle = heroSubtitle,
+                        stacked = true,
+                        onToggle = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            ctrl.testNode(item.raw)
+                            onToggleVpn()
                         },
-                        modifier = Modifier.animateItem(),
                     )
                 }
+
+                if (!hasProfiles) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "onboard") {
+                        OnboardingCard(onAddSubscription = onAddSubscription)
+                    }
+                }
+
+                if (hasProfiles) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "mode") {
+                        ModeSegmentedRow(
+                            currentMode = ctrl.settings.core.mode,
+                            onSelect = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                ctrl.setMode(it)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                if (running && ctrl.groups.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "groups") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            items(ctrl.groups, key = { it.name }) { group ->
+                                val selected = currentGroup?.name == group.name
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        ctrl.selectGroupTab(group.name)
+                                    },
+                                    label = { Text(group.name, maxLines = 1) },
+                                    leadingIcon = if (selected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                            )
+                                        }
+                                    } else null,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (running && currentGroup != null) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "toolbar") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AnimatedVisibility(visible = searchExpanded) {
+                                OutlinedTextField(
+                                    value = filterQuery,
+                                    onValueChange = { filterQuery = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    placeholder = { Text("Filter ${filteredNodes.size} nodes…") },
+                                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                    trailingIcon = if (filterQuery.isNotEmpty()) {
+                                        {
+                                            IconButton(onClick = { filterQuery = "" }) {
+                                                Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                                            }
+                                        }
+                                    } else null,
+                                    singleLine = true,
+                                    shape = CircleShape,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "${filteredNodes.size} nodes · Hold card to ping",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (NodeName.isAutomatic(currentGroup.type) && !currentGroup.fixed.isNullOrEmpty()) {
+                                        AssistChip(
+                                            onClick = { ctrl.unfixGroup(currentGroup.name) },
+                                            label = { Text("Auto") },
+                                            leadingIcon = {
+                                                Icon(Icons.Rounded.AutoMode, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            },
+                                        )
+                                    }
+                                    FilterChip(
+                                        selected = sortByLatency,
+                                        onClick = { sortByLatency = !sortByLatency },
+                                        label = { Text("Latency") },
+                                        leadingIcon = {
+                                            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    items(
+                        items = filteredNodes,
+                        key = { "${currentGroup.name}:${it.raw}" },
+                    ) { item ->
+                        val selected = currentGroup.now == item.raw
+                        val testing = ctrl.testingNames.contains(item.raw)
+                        NodeCard(
+                            item = item,
+                            selected = selected,
+                            testing = testing,
+                            onSelect = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                ctrl.selectNode(currentGroup.name, item.raw)
+                            },
+                            onTest = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                ctrl.testNode(item.raw)
+                            },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeSegmentedRow(
+    currentMode: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val modes = listOf(
+        Triple("rule", "Rule", Icons.AutoMirrored.Rounded.AltRoute),
+        Triple("global", "Global", Icons.Rounded.Public),
+        Triple("direct", "Direct", Icons.Rounded.NearMe),
+    )
+    SingleChoiceSegmentedButtonRow(modifier = modifier) {
+        modes.forEachIndexed { index, (value, label, icon) ->
+            SegmentedButton(
+                selected = currentMode == value,
+                onClick = { onSelect(value) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                icon = {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                label = { Text(label, maxLines = 1) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupSidebarItem(
+    group: Models.ProxyItem,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        label = "groupBg",
+    )
+    val fg = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+    val subFg = if (selected) fg.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val nowDisplay = remember(group.now) {
+        if (group.now.isNullOrEmpty()) "" else NodeName.parse(group.now).display
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = bg,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = group.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (nowDisplay.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = nowDisplay,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = subFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (NodeName.isAutomatic(group.type)) {
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    Text(
+                        text = NodeName.typeLabel(group.type),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = subFg,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingCard(onAddSubscription: () -> Unit) {
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                text = "Add your subscription",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Import a Clash / mihomo subscription link or local YAML profile to start flying.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onAddSubscription) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Add Subscription")
             }
         }
     }
@@ -448,6 +816,7 @@ private fun ConnectionHeroCard(
     hasProfiles: Boolean,
     title: String,
     subtitle: String,
+    stacked: Boolean = false,
     onToggle: () -> Unit,
 ) {
     val containerColor by animateColorAsState(
@@ -468,75 +837,115 @@ private fun ConnectionHeroCard(
         label = "heroFg",
     )
 
+    val kiteBadge: @Composable () -> Unit = {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (running) DawnBgTop else MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.size(if (stacked) 44.dp else 50.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = if (running) {
+                    Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(DawnBgTop, DawnBgBottom)))
+                } else {
+                    Modifier.fillMaxSize()
+                },
+            ) {
+                if (starting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.6.dp,
+                    )
+                } else {
+                    KiteMark(
+                        modifier = Modifier.size(if (stacked) 28.dp else 32.dp),
+                        color = contentColor.copy(alpha = 0.72f),
+                        active = running,
+                        crossed = !running && !failed,
+                    )
+                }
+            }
+        }
+    }
+
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = containerColor,
         contentColor = contentColor,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = if (running) DawnBgTop else MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier.size(52.dp),
+        if (stacked) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = if (running) {
-                        Modifier
-                            .fillMaxSize()
-                            .background(Brush.verticalGradient(listOf(DawnBgTop, DawnBgBottom)))
-                    } else {
-                        Modifier.fillMaxSize()
-                    },
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (starting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(26.dp),
-                            strokeWidth = 2.6.dp,
-                        )
-                    } else {
-                        KiteMark(
-                            modifier = Modifier.size(34.dp),
-                            color = contentColor.copy(alpha = 0.72f),
-                            active = running,
-                            crossed = !running && !failed,
-                        )
-                    }
+                    kiteBadge()
+                    KiteSwitch(
+                        checked = running || starting,
+                        enabled = hasProfiles && !starting,
+                        onCheckedChange = { onToggle() },
+                    )
+                }
+                Column {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = contentColor.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-
-            Spacer(Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = contentColor.copy(alpha = 0.80f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                kiteBadge()
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = contentColor.copy(alpha = 0.80f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                KiteSwitch(
+                    checked = running || starting,
+                    enabled = hasProfiles && !starting,
+                    onCheckedChange = { onToggle() },
                 )
             }
-
-            Spacer(Modifier.width(12.dp))
-
-            KiteSwitch(
-                checked = running || starting,
-                enabled = hasProfiles && !starting,
-                onCheckedChange = { onToggle() },
-            )
         }
     }
 }

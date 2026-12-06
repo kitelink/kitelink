@@ -30,6 +30,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import dev.kitelink.android.KiteApp
 import dev.kitelink.android.core.KiteController
@@ -243,8 +245,16 @@ private fun KiteLinkRoot(
         onTabChanged(currentDestination.key)
     }
 
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val navLayoutType = if (screenWidthDp >= 600) {
+        NavigationSuiteType.NavigationRail
+    } else {
+        NavigationSuiteType.NavigationBar
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         NavigationSuiteScaffold(
+            layoutType = navLayoutType,
             navigationSuiteItems = {
                 KiteDestination.entries.forEach { dest ->
                     val selected = dest == currentDestination
@@ -295,7 +305,7 @@ private fun KiteLinkRoot(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
+                .padding(bottom = if (screenWidthDp >= 600) 24.dp else 84.dp, start = 16.dp, end = 16.dp),
         )
     }
 }
