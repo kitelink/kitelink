@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Refresh
@@ -61,13 +62,15 @@ import dev.kitelink.android.util.NodeName
 fun ConsoleScreen(
     ctrl: KiteController,
     tick: Int,
+    initialFilter: String = "",
+    onBack: (() -> Unit)? = null,
 ) {
     @Suppress("UNUSED_EXPRESSION")
     tick
 
     val isExpanded = LocalConfiguration.current.screenWidthDp >= 840
     var subTab by rememberSaveable { mutableStateOf("logs") }
-    var logFilter by rememberSaveable { mutableStateOf("") }
+    var logFilter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
 
     LaunchedEffect(Unit) {
         ctrl.fetchLogsAsync()
@@ -78,6 +81,13 @@ fun ConsoleScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Console", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                },
                 actions = {
                     if (isExpanded || subTab == "logs") {
                         IconButton(onClick = { ctrl.fetchLogsAsync() }) {

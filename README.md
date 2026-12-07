@@ -45,7 +45,7 @@ for it.
 | **Polite system proxy & full-device VPN** | On macOS and Omarchy, switching System Proxy off restores whatever proxy settings were there before. On Android, KiteLink runs a non-root `VpnService` tunnel (`hev-socks5-tunnel` + `mapdns` -> `mihomo`) with per-app split tunneling. |
 | **Subscriptions that keep themselves fresh** | Honours `profile-update-interval`, shows quota and expiry from `subscription-userinfo`, opens the provider's panel from `profile-web-page-url`. |
 | **Built-in Tailnet (Tailscale)** | On Android, runs Tailscale natively inside mihomo's embedded `tsnet` outbound (`type: tailscale` + MagicDNS `tailscale://Tailscale`) so your public proxy and private Tailnet run simultaneously inside one `VpnService` with zero dual-VPN conflict. |
-| **AI Plans ready (Magpie)** | Connect a local or Tailnet-hosted [Magpie](https://github.com/yetone/magpie) gateway under *Profiles › AI Plans* to inspect and share pooled LLM coding-plan models across devices while keeping the UI calm when unused. |
+| **AI Plans ready (Magpie)** | Dedicated *AI Plans* tab to connect a local or Tailnet-hosted [Magpie](https://github.com/yetone/magpie) gateway (`*.ts.net:3425`), copy OpenAI/Anthropic base URLs, and browse pooled LLM coding-plan models cleanly alongside *Proxy* and *Tailnet*. |
 | **Every mihomo protocol** | The bundled core is stock mihomo: Shadowsocks, VMess, VLESS, Trojan, Hysteria 2, TUIC, AnyTLS, Mieru, WireGuard… and select / url-test / fallback / load-balance groups. |
 
 ## When you want more

@@ -95,13 +95,20 @@ electricity — always on, quietly routed, and shared across every device a pers
    behind one OpenAI/Anthropic-compatible endpoint). Over KiteLink's embedded Tailnet, any phone or tablet can reach
    a desktop Magpie instance (`http://<host>.<tailnet>.ts.net:3425`) and inspect pooled models without extra setup.
 
-### Minimalism guardrails for the utility hub
+### Navigation architecture & minimalism guardrails
 
-- **Zero clutter when unused.** If Tailscale is off, `Nodes` shows nothing extra. If Magpie is unconfigured,
-  `Profiles › AI Plans` stays a single calm card rather than a noisy telemetry dashboard.
-- **One place per mental model.** `Nodes` = where traffic goes out; `Tailnet` = your private devices;
-  `Profiles` = subscriptions & upstream sources (`Proxy` | `AI Plans`); `Console` = live diagnostics; `Settings` =
-  set-once plumbing.
+Primary navigation contains **only peer-level utility domains** (`Proxy` · `Tailnet` · `AI Plans`) — never a mix of
+one utility's sub-pages alongside another top-level utility:
+
+- **`Proxy`** — default screen is the node list; Proxy-specific secondary tools live in its top bar (`Profiles`
+  via the active profile chip, `Console` for logs & connections, `Proxy Settings` for ports, overrides, geo data, and
+  split-tunnel bypass apps).
+- **`Tailnet`** — self-contained mesh workspace: Tailnet hero + scoped `Routing & Identity` settings alongside the
+  searchable `Devices` grid, plus a `Console` shortcut pre-filtered to `[Tailscale]` logs.
+- **`AI Plans`** — self-contained Magpie hub: Gateway hero + scoped `Gateway Settings` (endpoint, API key, copyable
+  OpenAI `/v1` & Anthropic base URLs, Tailnet transport link) alongside the searchable `Models` grid.
+- **Zero clutter when unused.** If Tailscale is off, `Proxy` shows nothing extra. If Magpie is unconfigured,
+  `AI Plans` stays a single calm setup workspace rather than a noisy telemetry dashboard.
 - **Shared plain-JSON schema.** Optional utilities live in `settings.json` alongside `core` so macOS, Omarchy,
   Android, and future clients stay interoperable:
 

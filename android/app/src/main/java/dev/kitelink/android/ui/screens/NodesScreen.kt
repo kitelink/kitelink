@@ -47,6 +47,8 @@ import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -113,6 +115,8 @@ fun NodesScreen(
     onToggleVpn: () -> Unit,
     onOpenProfiles: () -> Unit,
     onOpenTailnet: () -> Unit,
+    onOpenConsole: () -> Unit,
+    onOpenSettings: () -> Unit,
     onAddSubscription: () -> Unit,
 ) {
     @Suppress("UNUSED_EXPRESSION")
@@ -186,33 +190,33 @@ fun NodesScreen(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         KiteMark(modifier = Modifier.size(24.dp), active = true)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "KiteLink",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (activeProfile != null) {
-                            Spacer(Modifier.width(10.dp))
-                            AssistChip(
-                                onClick = onOpenProfiles,
-                                label = {
-                                    Text(
-                                        text = activeProfile.name,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                trailingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ExpandMore,
-                                        contentDescription = "Switch profile",
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                shape = CircleShape,
+                        if (isExpanded) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Proxy",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
+                        Spacer(Modifier.width(10.dp))
+                        AssistChip(
+                            onClick = onOpenProfiles,
+                            label = {
+                                Text(
+                                    text = activeProfile?.name ?: "Profiles",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.ExpandMore,
+                                    contentDescription = "Manage profiles",
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            shape = CircleShape,
+                        )
                     }
                 },
                 actions = {
@@ -224,8 +228,8 @@ fun NodesScreen(
                                 ctrl.setMode(it)
                             },
                             modifier = Modifier
-                                .padding(end = 16.dp)
-                                .width(310.dp),
+                                .padding(end = 8.dp)
+                                .width(292.dp),
                         )
                     } else if (!isExpanded && running && currentGroup != null) {
                         IconButton(
@@ -239,25 +243,12 @@ fun NodesScreen(
                                 contentDescription = "Filter nodes",
                             )
                         }
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                ctrl.testGroup(currentGroup.name)
-                            },
-                            enabled = !groupTesting,
-                        ) {
-                            if (groupTesting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.2.dp,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Bolt,
-                                    contentDescription = "Test latency",
-                                )
-                            }
-                        }
+                    }
+                    IconButton(onClick = onOpenConsole) {
+                        Icon(Icons.Rounded.Terminal, contentDescription = "Proxy console")
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Rounded.Tune, contentDescription = "Proxy settings")
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -656,6 +647,24 @@ fun NodesScreen(
                                         label = { Text("Latency") },
                                         leadingIcon = {
                                             Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        },
+                                    )
+                                    AssistChip(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            ctrl.testGroup(currentGroup.name)
+                                        },
+                                        enabled = !groupTesting,
+                                        label = { Text("Ping") },
+                                        leadingIcon = {
+                                            if (groupTesting) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(14.dp),
+                                                    strokeWidth = 1.8.dp,
+                                                )
+                                            } else {
+                                                Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            }
                                         },
                                     )
                                 }

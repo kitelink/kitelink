@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
@@ -39,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -77,6 +79,7 @@ import dev.kitelink.android.ui.components.SectionTitle
 fun SettingsScreen(
     ctrl: KiteController,
     tick: Int,
+    onBack: (() -> Unit)? = null,
 ) {
     @Suppress("UNUSED_EXPRESSION")
     tick
@@ -347,11 +350,25 @@ fun SettingsScreen(
         topBar = {
             if (isMediumOrWider) {
                 TopAppBar(
-                    title = { Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) },
+                    title = { Text("Proxy Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) },
+                    navigationIcon = {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            }
+                        }
+                    },
                 )
             } else {
                 LargeTopAppBar(
-                    title = { Text("Settings") },
+                    title = { Text("Proxy Settings") },
+                    navigationIcon = {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            }
+                        }
+                    },
                     scrollBehavior = scrollBehavior,
                 )
             }

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,16 +17,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -50,6 +47,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import dev.kitelink.android.KiteApp
 import dev.kitelink.android.core.KiteController
+import dev.kitelink.android.ui.screens.AiPlansScreen
 import dev.kitelink.android.ui.screens.ConsoleScreen
 import dev.kitelink.android.ui.screens.NodesScreen
 import dev.kitelink.android.ui.screens.ProfilesScreen
@@ -60,17 +58,26 @@ import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
-private enum class KiteDestination(
+/**
+ * Primary top-level destinations: the three peer personal-web connectivity utilities.
+ * Domain-specific views (Proxy Profiles, Proxy Settings, Console) live cleanly inside their utility.
+ */
+private enum class KiteUtility(
     val key: String,
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
-    NODES("nodes", "Nodes", Icons.Rounded.Public, Icons.Outlined.Public),
+    PROXY("nodes", "Proxy", Icons.Rounded.Public, Icons.Outlined.Public),
     TAILNET("tailnet", "Tailnet", Icons.Rounded.Hub, Icons.Outlined.Hub),
-    PROFILES("profiles", "Profiles", Icons.Rounded.Layers, Icons.Outlined.Layers),
-    CONSOLE("console", "Console", Icons.Rounded.Terminal, Icons.Outlined.Terminal),
-    SETTINGS("settings", "Settings", Icons.Rounded.Tune, Icons.Outlined.Tune),
+    AI_PLANS("ai_plans", "AI Plans", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome),
+}
+
+private enum class SubScreen {
+    NONE,
+    PROXY_PROFILES,
+    PROXY_SETTINGS,
+    CONSOLE,
 }
 
 class MainActivity : ComponentActivity() {
@@ -219,11 +226,17 @@ private fun KiteLinkRoot(
     onToggleVpn: () -> Unit,
     onPickYamlFile: () -> Unit,
 ) {
-    var currentDestination by rememberSaveable { mutableStateOf(KiteDestination.NODES) }
+    var currentUtility by rememberSaveable { mutableStateOf(KiteUtility.PROXY) }
+    var subScreen by rememberSaveable { mutableStateOf(SubScreen.NONE) }
+    var consoleInitialFilter by rememberSaveable { mutableStateOf("") }
     var openAddProfileFlag by rememberSaveable { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    BackHandler(enabled = subScreen != SubScreen.NONE) {
+        subScreen = SubScreen.NONE
+    }
 
     DisposableEffect(ctrl) {
         val listener = object : KiteController.Listener {
@@ -245,8 +258,14 @@ private fun KiteLinkRoot(
         onDispose { ctrl.removeListener(listener) }
     }
 
-    LaunchedEffect(currentDestination) {
-        onTabChanged(currentDestination.key)
+    LaunchedEffect(currentUtility, subScreen) {
+        val tabKey = when (subScreen) {
+            SubScreen.CONSOLE -> "console"
+            SubScreen.PROXY_PROFILES -> "profiles"
+            SubScreen.PROXY_SETTINGS -> "settings"
+            SubScreen.NONE -> currentUtility.key
+        }
+        onTabChanged(tabKey)
     }
 
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
@@ -260,55 +279,83 @@ private fun KiteLinkRoot(
         NavigationSuiteScaffold(
             layoutType = navLayoutType,
             navigationSuiteItems = {
-                KiteDestination.entries.forEach { dest ->
-                    val selected = dest == currentDestination
+                KiteUtility.entries.forEach { utility ->
+                    val selected = utility == currentUtility
                     item(
                         selected = selected,
-                        onClick = { currentDestination = dest },
+                        onClick = {
+                            currentUtility = utility
+                            subScreen = SubScreen.NONE
+                        },
                         icon = {
                             Icon(
-                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                contentDescription = dest.label,
+                                imageVector = if (selected) utility.selectedIcon else utility.unselectedIcon,
+                                contentDescription = utility.label,
                             )
                         },
-                        label = { Text(dest.label) },
+                        label = { Text(utility.label) },
                     )
                 }
             },
         ) {
-            when (currentDestination) {
-                KiteDestination.NODES -> NodesScreen(
-                    ctrl = ctrl,
-                    tick = tick,
-                    onToggleVpn = onToggleVpn,
-                    onOpenProfiles = { currentDestination = KiteDestination.PROFILES },
-                    onOpenTailnet = { currentDestination = KiteDestination.TAILNET },
-                    onAddSubscription = {
-                        openAddProfileFlag = true
-                        currentDestination = KiteDestination.PROFILES
-                    },
-                )
-                KiteDestination.TAILNET -> TailnetScreen(
-                    ctrl = ctrl,
-                    tick = tick,
-                    onToggleVpn = onToggleVpn,
-                )
-                KiteDestination.PROFILES -> ProfilesScreen(
+            when (subScreen) {
+                SubScreen.PROXY_PROFILES -> ProfilesScreen(
                     ctrl = ctrl,
                     tick = tick,
                     openAddImmediately = openAddProfileFlag,
                     onConsumeOpenAdd = { openAddProfileFlag = false },
                     onPickYamlFile = onPickYamlFile,
-                    onOpenTailnet = { currentDestination = KiteDestination.TAILNET },
+                    onBack = { subScreen = SubScreen.NONE },
                 )
-                KiteDestination.CONSOLE -> ConsoleScreen(
+                SubScreen.PROXY_SETTINGS -> SettingsScreen(
                     ctrl = ctrl,
                     tick = tick,
+                    onBack = { subScreen = SubScreen.NONE },
                 )
-                KiteDestination.SETTINGS -> SettingsScreen(
+                SubScreen.CONSOLE -> ConsoleScreen(
                     ctrl = ctrl,
                     tick = tick,
+                    initialFilter = consoleInitialFilter,
+                    onBack = { subScreen = SubScreen.NONE },
                 )
+                SubScreen.NONE -> when (currentUtility) {
+                    KiteUtility.PROXY -> NodesScreen(
+                        ctrl = ctrl,
+                        tick = tick,
+                        onToggleVpn = onToggleVpn,
+                        onOpenProfiles = { subScreen = SubScreen.PROXY_PROFILES },
+                        onOpenTailnet = {
+                            currentUtility = KiteUtility.TAILNET
+                            subScreen = SubScreen.NONE
+                        },
+                        onOpenConsole = {
+                            consoleInitialFilter = ""
+                            subScreen = SubScreen.CONSOLE
+                        },
+                        onOpenSettings = { subScreen = SubScreen.PROXY_SETTINGS },
+                        onAddSubscription = {
+                            openAddProfileFlag = true
+                            subScreen = SubScreen.PROXY_PROFILES
+                        },
+                    )
+                    KiteUtility.TAILNET -> TailnetScreen(
+                        ctrl = ctrl,
+                        tick = tick,
+                        onToggleVpn = onToggleVpn,
+                        onOpenConsole = {
+                            consoleInitialFilter = "Tailscale"
+                            subScreen = SubScreen.CONSOLE
+                        },
+                    )
+                    KiteUtility.AI_PLANS -> AiPlansScreen(
+                        ctrl = ctrl,
+                        tick = tick,
+                        onOpenTailnet = {
+                            currentUtility = KiteUtility.TAILNET
+                            subScreen = SubScreen.NONE
+                        },
+                    )
+                }
             }
         }
 

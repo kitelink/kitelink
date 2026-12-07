@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TabletAndroid
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -105,6 +106,7 @@ fun TailnetScreen(
     ctrl: KiteController,
     tick: Int,
     onToggleVpn: () -> Unit,
+    onOpenConsole: () -> Unit = {},
 ) {
     @Suppress("UNUSED_EXPRESSION")
     tick
@@ -379,6 +381,9 @@ fun TailnetScreen(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Tailnet status")
                         }
+                    }
+                    IconButton(onClick = onOpenConsole) {
+                        Icon(Icons.Rounded.Terminal, contentDescription = "Tailnet logs")
                     }
                 },
                 scrollBehavior = scrollBehavior,
