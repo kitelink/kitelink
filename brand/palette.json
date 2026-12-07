@@ -1,0 +1,33 @@
+{
+  "brand": "KiteLink",
+  "mark": "Option G Swallowtail",
+  "gradientVector": {
+    "viewBox": "0 0 24 24",
+    "start": [2, 23],
+    "end": [22, 1]
+  },
+  "light": {
+    "name": "A3 · Solar Sweep",
+    "tileBg": "#FAF8F6",
+    "tileBorder": "rgba(28, 20, 18, 0.08)",
+    "accent": "#6A42FF",
+    "kiteStops": [
+      { "offset": 0.00, "color": "#00B8FF", "name": "Tail Cyan" },
+      { "offset": 0.32, "color": "#6A42FF", "name": "Electric Violet" },
+      { "offset": 0.68, "color": "#EE3F98", "name": "Vivid Rose" },
+      { "offset": 1.00, "color": "#FFB02E", "name": "Solar Amber" }
+    ]
+  },
+  "dark": {
+    "name": "B3 · Graphite Spectrum",
+    "tileBg": "#1C1E26",
+    "tileBorder": "rgba(255, 255, 255, 0.11)",
+    "accent": "#7E5CFF",
+    "kiteStops": [
+      { "offset": 0.00, "color": "#2CE4FF", "name": "Luminous Cyan" },
+      { "offset": 0.34, "color": "#7E5CFF", "name": "Luminous Violet" },
+      { "offset": 0.70, "color": "#FF5CA8", "name": "Luminous Rose" },
+      { "offset": 1.00, "color": "#FFD257", "name": "Luminous Gold" }
+    ]
+  }
+}

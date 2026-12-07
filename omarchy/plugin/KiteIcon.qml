@@ -85,12 +85,17 @@ Item {
 
       LinearGradient {
         id: brandGradient
-        x1: 1.0; y1: 22.0
-        x2: 23.0; y2: 1.0
-        GradientStop { position: 0.00; color: "#5846FF" }
-        GradientStop { position: 0.48; color: "#8C48FF" }
-        GradientStop { position: 0.85; color: "#C842FF" }
-        GradientStop { position: 1.00; color: "#FF52A8" }
+        // Canonical KiteLink VI: B3 Graphite Spectrum on dark surfaces, A3 Solar Sweep on light surfaces
+        readonly property bool isDarkSurface: {
+          var bg = Commons.Color.popups.background
+          return (bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114) < 0.5
+        }
+        x1: 2.0; y1: 23.0
+        x2: 22.0; y2: 1.0
+        GradientStop { position: 0.00; color: brandGradient.isDarkSurface ? "#2CE4FF" : "#00B8FF" }
+        GradientStop { position: 0.33; color: brandGradient.isDarkSurface ? "#7E5CFF" : "#6A42FF" }
+        GradientStop { position: 0.69; color: brandGradient.isDarkSurface ? "#FF5CA8" : "#EE3F98" }
+        GradientStop { position: 1.00; color: brandGradient.isDarkSurface ? "#FFD257" : "#FFB02E" }
       }
     }
 

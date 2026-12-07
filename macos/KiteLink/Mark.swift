@@ -1,8 +1,11 @@
 import SwiftUI
 
 /// The KiteLink "Option G" swallowtail kite mark in SwiftUI Canvas.
-/// Exact same 0..24 Bezier coordinates as brand/render.swift.
+/// Follows the canonical brand VI palette:
+///   - Light mode (A3 · Solar Sweep):      #00B8FF -> #6A42FF -> #EE3F98 -> #FFB02E
+///   - Dark mode  (B3 · Graphite Spectrum): #2CE4FF -> #7E5CFF -> #FF5CA8 -> #FFD257
 struct KiteMark: View {
+    @Environment(\.colorScheme) private var colorScheme
     var size: CGFloat = 24
     var mono: Bool = false
 
@@ -30,6 +33,26 @@ struct KiteMark: View {
         return p
     }
 
+    private var sweepStops: [Gradient.Stop] {
+        if colorScheme == .dark {
+            // B3 · Graphite Spectrum
+            return [
+                .init(color: Color(red: 0x2C / 255, green: 0xE4 / 255, blue: 0xFF / 255), location: 0.00),
+                .init(color: Color(red: 0x7E / 255, green: 0x5C / 255, blue: 0xFF / 255), location: 0.34),
+                .init(color: Color(red: 0xFF / 255, green: 0x5C / 255, blue: 0xA8 / 255), location: 0.70),
+                .init(color: Color(red: 0xFF / 255, green: 0xD2 / 255, blue: 0x57 / 255), location: 1.00),
+            ]
+        } else {
+            // A3 · Solar Sweep
+            return [
+                .init(color: Color(red: 0x00 / 255, green: 0xB8 / 255, blue: 0xFF / 255), location: 0.00),
+                .init(color: Color(red: 0x6A / 255, green: 0x42 / 255, blue: 0xFF / 255), location: 0.32),
+                .init(color: Color(red: 0xEE / 255, green: 0x3F / 255, blue: 0x98 / 255), location: 0.68),
+                .init(color: Color(red: 0xFF / 255, green: 0xB0 / 255, blue: 0x2E / 255), location: 1.00),
+            ]
+        }
+    }
+
     var body: some View {
         Canvas { ctx, sz in
             let side = min(sz.width, sz.height) * 0.92
@@ -41,14 +64,9 @@ struct KiteMark: View {
                 ctx.fill(Self.rightWing, with: .color(.primary))
             } else {
                 let sweep = GraphicsContext.Shading.linearGradient(
-                    Gradient(stops: [
-                        .init(color: Color(red: 0x58 / 255, green: 0x46 / 255, blue: 0xFF / 255), location: 0.00),
-                        .init(color: Color(red: 0x8C / 255, green: 0x48 / 255, blue: 0xFF / 255), location: 0.48),
-                        .init(color: Color(red: 0xC8 / 255, green: 0x42 / 255, blue: 0xFF / 255), location: 0.84),
-                        .init(color: Color(red: 0xFF / 255, green: 0x52 / 255, blue: 0xA8 / 255), location: 1.00),
-                    ]),
-                    startPoint: CGPoint(x: 1, y: 22),
-                    endPoint: CGPoint(x: 23, y: 1)
+                    Gradient(stops: sweepStops),
+                    startPoint: CGPoint(x: 2, y: 23),
+                    endPoint: CGPoint(x: 22, y: 1)
                 )
                 ctx.fill(Self.leftWing, with: sweep)
                 ctx.fill(Self.rightWing, with: sweep)

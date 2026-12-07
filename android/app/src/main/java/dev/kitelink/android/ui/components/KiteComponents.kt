@@ -1,6 +1,7 @@
 package dev.kitelink.android.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,24 +49,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Icon
 
-val OptionGGold = Color(0xFFFFE63B)
-val OptionGOrange = Color(0xFFFF8A2B)
-val OptionGCoral = Color(0xFFFF5E6C)
-val OptionGMagenta = Color(0xFFFF2EA6)
-val OptionGViolet = Color(0xFF6D35FF)
-val OptionGDeepViolet = Color(0xFF5E2BFF)
-val OptionGAzure = Color(0xFF008CFF)
-val OptionGCyan = Color(0xFF00F0FF)
+// Canonical KiteLink Brand VI Tokens — Light (A3 · Solar Sweep) & Dark (B3 · Graphite Spectrum)
+val KiteLightTileBg = Color(0xFFFAF8F6)
+val KiteLightCyan = Color(0xFF00B8FF)
+val KiteLightViolet = Color(0xFF6A42FF)
+val KiteLightRose = Color(0xFFEE3F98)
+val KiteLightAmber = Color(0xFFFFB02E)
 
-val OptionGMarkIndigo = Color(0xFF5846FF)
-val OptionGMarkViolet = Color(0xFF8C48FF)
-val OptionGMarkOrchid = Color(0xFFC842FF)
-val OptionGMarkPink = Color(0xFFFF52A8)
+val KiteDarkTileBg = Color(0xFF1C1E26)
+val KiteDarkCyan = Color(0xFF2CE4FF)
+val KiteDarkViolet = Color(0xFF7E5CFF)
+val KiteDarkRose = Color(0xFFFF5CA8)
+val KiteDarkGold = Color(0xFFFFD257)
 
 /**
  * Native Compose Canvas rendering of the KiteLink "Option G" swallowtail kite mark:
- * - active=true, monochrome=false: indigo -> violet -> magenta gradient two-wing swallowtail
- * - active=true, monochrome=true:  solid [color] two-wing swallowtail (e.g. white on app badge)
+ * - active=true, monochrome=false: canonical VI spectrum (A3 Light / B3 Dark)
+ * - active=true, monochrome=true:  solid [color] two-wing swallowtail
  * - active=false:                  clean single-spine hollow outline ("Menubar off")
  */
 @Composable
@@ -74,6 +74,7 @@ fun KiteMark(
     color: Color = MaterialTheme.colorScheme.primary,
     active: Boolean = true,
     monochrome: Boolean = false,
+    darkTheme: Boolean = isSystemInDarkTheme(),
 ) {
     Canvas(modifier = modifier) {
         val side = minOf(size.width, size.height) * 0.94f
@@ -107,14 +108,25 @@ fun KiteMark(
                         drawPath(leftWing, color = color)
                         drawPath(rightWing, color = color)
                     } else {
-                        val sweep = Brush.linearGradient(
-                            0.00f to OptionGMarkIndigo,
-                            0.48f to OptionGMarkViolet,
-                            0.84f to OptionGMarkOrchid,
-                            1.00f to OptionGMarkPink,
-                            start = Offset(1f, 22f),
-                            end = Offset(23f, 1f),
-                        )
+                        val sweep = if (darkTheme) {
+                            Brush.linearGradient(
+                                0.00f to KiteDarkCyan,
+                                0.34f to KiteDarkViolet,
+                                0.70f to KiteDarkRose,
+                                1.00f to KiteDarkGold,
+                                start = Offset(2f, 23f),
+                                end = Offset(22f, 1f),
+                            )
+                        } else {
+                            Brush.linearGradient(
+                                0.00f to KiteLightCyan,
+                                0.32f to KiteLightViolet,
+                                0.68f to KiteLightRose,
+                                1.00f to KiteLightAmber,
+                                start = Offset(2f, 23f),
+                                end = Offset(22f, 1f),
+                            )
+                        }
                         drawPath(leftWing, brush = sweep)
                         drawPath(rightWing, brush = sweep)
                     }
@@ -152,60 +164,19 @@ fun KiteMark(
 }
 
 /**
- * Vibrant Option G 4-corner spectrum mesh squircle background with pure white swallowtail kite.
+ * Canonical KiteLink VI App Badge:
+ * - Light mode (A3): Warm Porcelain #FAF8F6 tile + Solar Sweep kite
+ * - Dark mode  (B3): Matte Graphite #1C1E26 tile + Graphite Spectrum kite
  */
 @Composable
 fun KiteAppBadge(
     modifier: Modifier = Modifier,
+    darkTheme: Boolean = isSystemInDarkTheme(),
 ) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val base = Brush.linearGradient(
-            0.00f to OptionGGold,
-            0.32f to OptionGCoral,
-            0.68f to OptionGViolet,
-            1.00f to OptionGCyan,
-            start = Offset.Zero,
-            end = Offset(w, h),
-        )
-        drawRect(brush = base)
-        drawRect(
-            brush = Brush.radialGradient(
-                0.00f to OptionGGold.copy(alpha = 0.98f),
-                0.55f to OptionGOrange.copy(alpha = 0.45f),
-                1.00f to Color.Transparent,
-                center = Offset(w * 0.12f, h * 0.10f),
-                radius = w * 0.62f,
-            ),
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                0.00f to OptionGMagenta.copy(alpha = 0.94f),
-                0.60f to Color(0xFFA12BFF).copy(alpha = 0.45f),
-                1.00f to Color.Transparent,
-                center = Offset(w * 0.88f, h * 0.18f),
-                radius = w * 0.56f,
-            ),
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                0.00f to OptionGDeepViolet.copy(alpha = 0.95f),
-                0.60f to Color(0xFF9A2EFF).copy(alpha = 0.40f),
-                1.00f to Color.Transparent,
-                center = Offset(w * 0.18f, h * 0.90f),
-                radius = w * 0.58f,
-            ),
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                0.00f to OptionGCyan.copy(alpha = 0.98f),
-                0.55f to OptionGAzure.copy(alpha = 0.65f),
-                1.00f to Color.Transparent,
-                center = Offset(w * 0.88f, h * 0.88f),
-                radius = w * 0.60f,
-            ),
-        )
+        drawRect(color = if (darkTheme) KiteDarkTileBg else KiteLightTileBg)
 
         val side = minOf(w, h) * 0.68f
         val k = side / 24f
@@ -229,8 +200,27 @@ fun KiteAppBadge(
                     cubicTo(13.45f, 12.75f, 17.55f, 6.45f, 22.25f, 0.35f)
                     close()
                 }
-                drawPath(leftWing, color = Color.White)
-                drawPath(rightWing, color = Color.White)
+                val sweep = if (darkTheme) {
+                    Brush.linearGradient(
+                        0.00f to KiteDarkCyan,
+                        0.34f to KiteDarkViolet,
+                        0.70f to KiteDarkRose,
+                        1.00f to KiteDarkGold,
+                        start = Offset(2f, 23f),
+                        end = Offset(22f, 1f),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        0.00f to KiteLightCyan,
+                        0.32f to KiteLightViolet,
+                        0.68f to KiteLightRose,
+                        1.00f to KiteLightAmber,
+                        start = Offset(2f, 23f),
+                        end = Offset(22f, 1f),
+                    )
+                }
+                drawPath(leftWing, brush = sweep)
+                drawPath(rightWing, brush = sweep)
             }
         }
     }

@@ -1,7 +1,8 @@
-// Renders the KiteLink "Option G" swallowtail kite brand assets:
-//   AppIcon.appiconset, StatusIcon / StatusIconOff template images, PNGs and SVGs.
+// Renders the KiteLink "Option G" swallowtail kite brand VI assets:
+//   - Light mode (A3 · Solar Sweep):      Warm Porcelain #FAF8F6 + Cyan -> Violet -> Rose -> Amber kite
+//   - Dark mode  (B3 · Graphite Spectrum): Matte Graphite #1C1E26 + Luminous Cyan -> Violet -> Rose -> Gold kite
+//   - StatusIcon / StatusIconOff monochrome template glyphs
 //   swift brand/render.swift macos/KiteLink/Assets.xcassets brand
-// No dependencies beyond AppKit: the mark is pure Bezier geometry, drawn fresh at every size.
 import AppKit
 
 let args = CommandLine.arguments.dropFirst()
@@ -9,7 +10,7 @@ let assets = args.first ?? "macos/KiteLink/Assets.xcassets"
 let brandDir = args.dropFirst().first ?? "brand"
 let fm = FileManager.default
 
-// ------------------------------------------------------------------------------------------- palette (Option G)
+// ------------------------------------------------------------------------------------------- VI Palette (A3 + B3)
 func rgb(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
     CGColor(
         srgbRed: CGFloat((hex >> 16) & 0xff) / 255,
@@ -20,28 +21,47 @@ func rgb(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
 }
 let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
 
-// App icon 4-corner vibrant mesh palette
-let hexGold: UInt32 = 0xFFE63B
-let hexOrange: UInt32 = 0xFF8A2B
-let hexCoral: UInt32 = 0xFF5E6C
-let hexMagenta: UInt32 = 0xFF2EA6
-let hexViolet: UInt32 = 0x6D35FF
-let hexDeepViolet: UInt32 = 0x5E2BFF
-let hexAzure: UInt32 = 0x008CFF
-let hexCyan: UInt32 = 0x00F0FF
+struct BrandScheme {
+    let bgHex: UInt32
+    let borderHex: UInt32
+    let borderAlpha: CGFloat
+    let shadowHex: UInt32
+    let shadowAlpha: CGFloat
+    let stops: [(UInt32, CGFloat)]
+}
 
-// Standalone brand mark sweep (indigo -> violet -> magenta)
-let markStops: [(UInt32, CGFloat)] = [
-    (0x5846FF, 0.00),
-    (0x8C48FF, 0.48),
-    (0xC842FF, 0.84),
-    (0xFF52A8, 1.00),
-]
+/// A3 · Solar Sweep (Light mode canonical VI)
+let schemeLight = BrandScheme(
+    bgHex: 0xFAF8F6,
+    borderHex: 0x1C1412,
+    borderAlpha: 0.08,
+    shadowHex: 0x12101A,
+    shadowAlpha: 0.16,
+    stops: [
+        (0x00B8FF, 0.00),
+        (0x6A42FF, 0.32),
+        (0xEE3F98, 0.68),
+        (0xFFB02E, 1.00),
+    ]
+)
+
+/// B3 · Graphite Spectrum (Dark mode canonical VI)
+let schemeDark = BrandScheme(
+    bgHex: 0x1C1E26,
+    borderHex: 0xFFFFFF,
+    borderAlpha: 0.11,
+    shadowHex: 0x05060A,
+    shadowAlpha: 0.34,
+    stops: [
+        (0x2CE4FF, 0.00),
+        (0x7E5CFF, 0.34),
+        (0xFF5CA8, 0.70),
+        (0xFFD257, 1.00),
+    ]
+)
 
 // ------------------------------------------------------------------------------------------- geometry (0..24 space)
-/// Option G swallowtail kite in normalized 0..24 viewBox (y down, pointing top-right).
 enum Kite {
-    /// Piece 0: Upper-left wing + forked swallowtail.
     static var leftWingPath: CGPath {
         let p = CGMutablePath()
         p.move(to: CGPoint(x: 21.65, y: 0.05))
@@ -56,7 +76,6 @@ enum Kite {
         return p
     }
 
-    /// Piece 1: Lower-right wing separated by the clean curved spine gap.
     static var rightWingPath: CGPath {
         let p = CGMutablePath()
         p.move(to: CGPoint(x: 22.25, y: 0.35))
@@ -67,7 +86,6 @@ enum Kite {
         return p
     }
 
-    /// Combined solid silhouette.
     static var solidPath: CGPath {
         let p = CGMutablePath()
         p.addPath(leftWingPath)
@@ -75,7 +93,6 @@ enum Kite {
         return p
     }
 
-    /// Menubar-off outline: clean outer swallowtail contour + single central spine.
     static var outlineOuterPath: CGPath {
         let p = CGMutablePath()
         p.move(to: CGPoint(x: 21.75, y: 0.85))
@@ -115,104 +132,65 @@ func superellipse(_ r: CGRect, n: CGFloat = 4.6) -> CGPath {
     return p
 }
 
-func drawMeshBackground(_ ctx: CGContext, box: CGRect) {
-    // Base diagonal gradient
-    let base = CGGradient(
+func drawKiteGradient(_ ctx: CGContext, scheme: BrandScheme) {
+    ctx.addPath(Kite.solidPath)
+    ctx.clip()
+    let g = CGGradient(
         colorsSpace: srgb,
-        colors: [rgb(hexGold), rgb(hexCoral), rgb(hexViolet), rgb(hexCyan)] as CFArray,
-        locations: [0.0, 0.32, 0.68, 1.0]
+        colors: scheme.stops.map { rgb($0.0) } as CFArray,
+        locations: scheme.stops.map { $0.1 }
     )!
     ctx.drawLinearGradient(
-        base,
-        start: CGPoint(x: box.minX, y: box.minY),
-        end: CGPoint(x: box.maxX, y: box.maxY),
+        g,
+        start: CGPoint(x: 2, y: 23),
+        end: CGPoint(x: 22, y: 1),
         options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
     )
-
-    func radialGlow(cx: CGFloat, cy: CGFloat, r: CGFloat, colors: [(UInt32, CGFloat)], locs: [CGFloat]) {
-        let g = CGGradient(
-            colorsSpace: srgb,
-            colors: colors.map { rgb($0.0, $0.1) } as CFArray,
-            locations: locs
-        )!
-        let center = CGPoint(x: box.minX + box.width * cx, y: box.minY + box.height * cy)
-        ctx.drawRadialGradient(g, startCenter: center, startRadius: 0, endCenter: center, endRadius: box.width * r, options: [])
-    }
-
-    radialGlow(cx: 0.12, cy: 0.10, r: 0.58, colors: [(hexGold, 0.98), (hexOrange, 0.45), (hexOrange, 0.0)], locs: [0, 0.55, 1])
-    radialGlow(cx: 0.88, cy: 0.18, r: 0.54, colors: [(hexMagenta, 0.94), (0xA12BFF, 0.45), (0xA12BFF, 0.0)], locs: [0, 0.60, 1])
-    radialGlow(cx: 0.18, cy: 0.90, r: 0.55, colors: [(hexDeepViolet, 0.95), (0x9A2EFF, 0.40), (0x9A2EFF, 0.0)], locs: [0, 0.60, 1])
-    radialGlow(cx: 0.88, cy: 0.88, r: 0.58, colors: [(hexCyan, 0.98), (hexAzure, 0.65), (hexAzure, 0.0)], locs: [0, 0.55, 1])
 }
 
-func drawMark(_ ctx: CGContext, canvas: CGFloat, background: Bool) {
+func drawMark(_ ctx: CGContext, canvas: CGFloat, background: Bool, scheme: BrandScheme) {
     let u = canvas / 1024
     if background {
         let box = CGRect(x: 100 * u, y: 100 * u, width: 824 * u, height: 824 * u)
         let shape = superellipse(box)
 
-        // Soft macOS dock shadow
+        // Soft macOS dock shadow + solid tile background
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -14 * u), blur: 32 * u, color: rgb(0x160B35, 0.24))
+        ctx.setShadow(offset: CGSize(width: 0, height: -14 * u), blur: 32 * u, color: rgb(scheme.shadowHex, scheme.shadowAlpha))
         ctx.addPath(shape)
-        ctx.setFillColor(rgb(hexViolet))
+        ctx.setFillColor(rgb(scheme.bgHex))
         ctx.fillPath()
         ctx.restoreGState()
 
-        // Vibrant 4-corner mesh fill
+        // Subtle crisp hairline rim
         ctx.saveGState()
-        ctx.addPath(shape)
-        ctx.clip()
-        drawMeshBackground(ctx, box: box)
-        ctx.restoreGState()
-
-        // Crisp subtle specular rim
-        ctx.saveGState()
-        ctx.addPath(superellipse(box.insetBy(dx: 2 * u, dy: 2 * u)))
-        ctx.setStrokeColor(rgb(0xFFFFFF, 0.30))
-        ctx.setLineWidth(4 * u)
+        ctx.addPath(superellipse(box.insetBy(dx: 1.5 * u, dy: 1.5 * u)))
+        ctx.setStrokeColor(rgb(scheme.borderHex, scheme.borderAlpha))
+        ctx.setLineWidth(3 * u)
         ctx.strokePath()
         ctx.restoreGState()
 
-        // White Option G swallowtail kite centered optically inside the squircle
+        // Spectrum swallowtail kite optically centered inside the tile
         let k = (576 * u) / 24.0
         ctx.saveGState()
         ctx.translateBy(x: 512 * u - 12 * k, y: 522 * u - 12 * k)
         ctx.scaleBy(x: k, y: k)
-        ctx.addPath(Kite.solidPath)
-        ctx.setFillColor(rgb(0xFFFFFF))
-        ctx.fillPath()
+        drawKiteGradient(ctx, scheme: scheme)
         ctx.restoreGState()
     } else {
         let k = (860 * u) / 24.0
         ctx.saveGState()
         ctx.translateBy(x: 512 * u - 12 * k, y: 512 * u - 12 * k)
         ctx.scaleBy(x: k, y: k)
-        ctx.addPath(Kite.solidPath)
-        ctx.clip()
-        let g = CGGradient(
-            colorsSpace: srgb,
-            colors: markStops.map { rgb($0.0) } as CFArray,
-            locations: markStops.map { $0.1 }
-        )!
-        ctx.drawLinearGradient(
-            g,
-            start: CGPoint(x: 1, y: 22),
-            end: CGPoint(x: 23, y: 1),
-            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
-        )
+        drawKiteGradient(ctx, scheme: scheme)
         ctx.restoreGState()
     }
 }
 
-/// Monochrome template glyph for macOS menu bar:
-///   hollow=false ("Menubar on"):  solid two-wing swallowtail
-///   hollow=true  ("Menubar off"): crisp single-spine outline
 func drawTemplate(_ ctx: CGContext, canvas: CGFloat, hollow: Bool = false) {
     let side = canvas * 0.86
     let k = side / 24.0
     ctx.saveGState()
-    // Slight downward optical balance so the upper sail aligns with neighbouring menu bar glyphs
     ctx.translateBy(x: (canvas - side) * 0.5, y: (canvas - side) * 0.5 + canvas * 0.03)
     ctx.scaleBy(x: k, y: k)
     ctx.setFillColor(CGColor.black)
@@ -260,10 +238,10 @@ func writeJSON(_ object: Any, _ path: String) throws {
 // ------------------------------------------------------------------------------------------- asset catalog
 let iconset = "\(assets)/AppIcon.appiconset"
 try fm.createDirectory(atPath: iconset, withIntermediateDirectories: true)
-var images: [[String: String]] = []
+var images: [[String: Any]] = []
 for (pt, scale) in [(16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2), (256, 1), (256, 2), (512, 1), (512, 2)] {
     let name = "icon_\(pt)x\(pt)\(scale == 2 ? "@2x" : "").png"
-    try write(render(pt * scale) { drawMark($0, canvas: $1, background: true) }, "\(iconset)/\(name)")
+    try write(render(pt * scale) { drawMark($0, canvas: $1, background: true, scheme: schemeLight) }, "\(iconset)/\(name)")
     images.append(["idiom": "mac", "size": "\(pt)x\(pt)", "scale": "\(scale)x", "filename": name])
 }
 try writeJSON(["images": images, "info": ["version": 1, "author": "xcode"]], "\(iconset)/Contents.json")
@@ -288,13 +266,15 @@ try writeJSON(["info": ["version": 1, "author": "xcode"]], "\(assets)/Contents.j
 
 // ------------------------------------------------------------------------------------------- brand files
 try fm.createDirectory(atPath: brandDir, withIntermediateDirectories: true)
-try write(render(1024) { drawMark($0, canvas: $1, background: true) }, "\(brandDir)/icon-1024.png")
-try write(render(512) { drawMark($0, canvas: $1, background: false) }, "\(brandDir)/mark-512.png")
+try write(render(1024) { drawMark($0, canvas: $1, background: true, scheme: schemeLight) }, "\(brandDir)/icon-1024.png")
+try write(render(1024) { drawMark($0, canvas: $1, background: true, scheme: schemeDark) }, "\(brandDir)/icon-dark-1024.png")
+try write(render(512) { drawMark($0, canvas: $1, background: false, scheme: schemeLight) }, "\(brandDir)/mark-512.png")
+try write(render(512) { drawMark($0, canvas: $1, background: false, scheme: schemeDark) }, "\(brandDir)/mark-dark-512.png")
 try write(render(256) { drawTemplate($0, canvas: $1, hollow: false) }, "\(brandDir)/mark-mono-256.png")
 try write(render(256) { drawTemplate($0, canvas: $1, hollow: true) }, "\(brandDir)/mark-mono-off-256.png")
 
-// SVGs from the exact same Bezier coordinates
 func f(_ v: CGFloat) -> String { String(format: "%g", Double((v * 10).rounded() / 10)) }
+func hex(_ v: UInt32) -> String { String(format: "#%06X", v) }
 let leftWingD = "M21.65 0.05 C15.05 0.65 8.55 3.1 3.15 7.35 C7.6 7.5 10.46 9.1 10.46 11.1 C10.46 13 5.2 15.6 0.82 20.1 C3.8 18 6.2 17.1 7.55 17.75 C8.2 18.1 7.2 21 5.64 23.9 C8.25 21.8 9.35 19.6 10.05 17 C11.55 12.1 15.65 6 21.65 0.05 Z"
 let rightWingD = "M22.25 0.35 Q22.92 7 23.18 13.85 C18.6 11.9 14.3 13.8 10.65 18.45 C13.45 12.75 17.55 6.45 22.25 0.35 Z"
 
@@ -311,52 +291,22 @@ func squirclePath() -> String {
     return d + "Z"
 }
 
-func iconSVG() -> String {
+func iconSVG(scheme: BrandScheme) -> String {
     let sq = squirclePath()
+    let stops = scheme.stops.map { "      <stop offset=\"\(f($0.1 * 100))%\" stop-color=\"\(hex($0.0))\"/>" }.joined(separator: "\n")
     return """
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
       <defs>
-        <linearGradient id="bgDiag" x1="100" y1="100" x2="924" y2="924" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#FFE63B"/>
-          <stop offset="32%" stop-color="#FF5E6C"/>
-          <stop offset="68%" stop-color="#6D35FF"/>
-          <stop offset="100%" stop-color="#00F0FF"/>
+        <linearGradient id="kiteSweep" x1="2" y1="23" x2="22" y2="1" gradientUnits="userSpaceOnUse">
+    \(stops)
         </linearGradient>
-        <radialGradient id="gTL" cx="0.12" cy="0.10" r="0.58">
-          <stop offset="0%" stop-color="#FFE63B" stop-opacity="0.98"/>
-          <stop offset="55%" stop-color="#FF8A2B" stop-opacity="0.45"/>
-          <stop offset="100%" stop-color="#FF8A2B" stop-opacity="0"/>
-        </radialGradient>
-        <radialGradient id="gTR" cx="0.88" cy="0.18" r="0.54">
-          <stop offset="0%" stop-color="#FF2EA6" stop-opacity="0.94"/>
-          <stop offset="60%" stop-color="#A12BFF" stop-opacity="0.45"/>
-          <stop offset="100%" stop-color="#A12BFF" stop-opacity="0"/>
-        </radialGradient>
-        <radialGradient id="gBL" cx="0.18" cy="0.90" r="0.55">
-          <stop offset="0%" stop-color="#5E2BFF" stop-opacity="0.95"/>
-          <stop offset="60%" stop-color="#9A2EFF" stop-opacity="0.40"/>
-          <stop offset="100%" stop-color="#9A2EFF" stop-opacity="0"/>
-        </radialGradient>
-        <radialGradient id="gBR" cx="0.88" cy="0.88" r="0.58">
-          <stop offset="0%" stop-color="#00F0FF" stop-opacity="0.98"/>
-          <stop offset="55%" stop-color="#008CFF" stop-opacity="0.65"/>
-          <stop offset="100%" stop-color="#008CFF" stop-opacity="0"/>
-        </radialGradient>
-        <clipPath id="sqClip"><path d="\(sq)"/></clipPath>
         <filter id="lift" x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#160B35" flood-opacity="0.24"/>
+          <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="\(hex(scheme.shadowHex))" flood-opacity="\(scheme.shadowAlpha)"/>
         </filter>
       </defs>
-      <path d="\(sq)" fill="#6D35FF" filter="url(#lift)"/>
-      <g clip-path="url(#sqClip)">
-        <rect x="100" y="100" width="824" height="824" fill="url(#bgDiag)"/>
-        <rect x="100" y="100" width="824" height="824" fill="url(#gTL)"/>
-        <rect x="100" y="100" width="824" height="824" fill="url(#gTR)"/>
-        <rect x="100" y="100" width="824" height="824" fill="url(#gBL)"/>
-        <rect x="100" y="100" width="824" height="824" fill="url(#gBR)"/>
-      </g>
-      <path d="\(sq)" fill="none" stroke="#FFFFFF" stroke-opacity="0.30" stroke-width="4"/>
-      <g transform="translate(224 234) scale(24)" fill="#FFFFFF">
+      <path d="\(sq)" fill="\(hex(scheme.bgHex))" filter="url(#lift)"/>
+      <path d="\(sq)" fill="none" stroke="\(hex(scheme.borderHex))" stroke-opacity="\(scheme.borderAlpha)" stroke-width="3"/>
+      <g transform="translate(224 234) scale(24)" fill="url(#kiteSweep)">
         <path d="\(leftWingD)"/>
         <path d="\(rightWingD)"/>
       </g>
@@ -364,15 +314,13 @@ func iconSVG() -> String {
     """
 }
 
-func markSVG() -> String {
+func markSVG(scheme: BrandScheme) -> String {
+    let stops = scheme.stops.map { "      <stop offset=\"\(f($0.1 * 100))%\" stop-color=\"\(hex($0.0))\"/>" }.joined(separator: "\n")
     return """
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
       <defs>
-        <linearGradient id="markSweep" x1="1" y1="22" x2="23" y2="1" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#5846FF"/>
-          <stop offset="48%" stop-color="#8C48FF"/>
-          <stop offset="84%" stop-color="#C842FF"/>
-          <stop offset="100%" stop-color="#FF52A8"/>
+        <linearGradient id="markSweep" x1="2" y1="23" x2="22" y2="1" gradientUnits="userSpaceOnUse">
+    \(stops)
         </linearGradient>
       </defs>
       <g transform="translate(82 82) scale(35.8333)" fill="url(#markSweep)">
@@ -383,6 +331,8 @@ func markSVG() -> String {
     """
 }
 
-try iconSVG().write(toFile: "\(brandDir)/icon.svg", atomically: true, encoding: .utf8)
-try markSVG().write(toFile: "\(brandDir)/mark.svg", atomically: true, encoding: .utf8)
-print("rendered Option G \(iconset), status icons, \(brandDir)/icon-1024.png, icon.svg, mark.svg")
+try iconSVG(scheme: schemeLight).write(toFile: "\(brandDir)/icon.svg", atomically: true, encoding: .utf8)
+try iconSVG(scheme: schemeDark).write(toFile: "\(brandDir)/icon-dark.svg", atomically: true, encoding: .utf8)
+try markSVG(scheme: schemeLight).write(toFile: "\(brandDir)/mark.svg", atomically: true, encoding: .utf8)
+try markSVG(scheme: schemeDark).write(toFile: "\(brandDir)/mark-dark.svg", atomically: true, encoding: .utf8)
+print("rendered Option G VI (A3 Light + B3 Dark) assets cleanly")

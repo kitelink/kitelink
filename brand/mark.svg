@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="markSweep" x1="1" y1="22" x2="23" y2="1" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#5846FF"/>
-      <stop offset="48%" stop-color="#8C48FF"/>
-      <stop offset="84%" stop-color="#C842FF"/>
-      <stop offset="100%" stop-color="#FF52A8"/>
+    <linearGradient id="markSweep" x1="2" y1="23" x2="22" y2="1" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00B8FF"/>
+      <stop offset="32%" stop-color="#6A42FF"/>
+      <stop offset="68%" stop-color="#EE3F98"/>
+      <stop offset="100%" stop-color="#FFB02E"/>
     </linearGradient>
   </defs>
   <g transform="translate(82 82) scale(35.8333)" fill="url(#markSweep)">
