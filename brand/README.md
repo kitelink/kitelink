@@ -4,63 +4,55 @@
 
 ## Idea
 
-A kite is the simplest way to reach somewhere you cannot go yourself. The mark is the kite itself, whole and already
-flying, with one ring where its spars cross: the node, the point everything is linked through. No line, no tail. That
-is how the app should feel: light, already flying, nothing to operate — and you pick the node.
+A kite is the simplest way to reach somewhere you cannot go yourself. The KiteLink mark (**Option G**) is a swept
+swallowtail kite caught mid-climb — light, directional, and unmistakable at 16 px in a status bar or 1024 px on a
+desktop dock.
 
 **Tagline:** Paste a link, pick a node, fly.
 
 ## Mark
 
-A diamond kite's sail with its two spars and a ring where they cross.
+A split-wing swallowtail kite pointing up and to the right, divided by a single curved spine channel.
 
-- **Shape.** The kite's diamond with the two leading edges bowed out by the wind and the trailing edges full, so it
-  reads as cloth under tension rather than a flat rhombus. Top and bottom stay sharp.
-- **Spars.** The spine and a bowed cross spar, drawn as thin white lines that stop short of the ring.
-- **Node.** A white ring with a rose centre where the spars cross. It is the "Link": the point everything passes
-  through, and the thing you pick in the app.
-- **Colour.** One sweep across the whole sail, nose to tail: peach, rose, lilac, sky.
-- **Tilt.** 16° clockwise: nose up and to the right, climbing.
-- **App icon.** The mark on a pale dawn sky inside the macOS rounded square (824/1024).
-- **Menu bar glyph.** One colour: the outline with the node in the middle. Off: the node is a ring. On: it fills in.
+- **Shape.** Two crisp curved wings: an upper-left sail sweeping down into a concave bay and a forked swallowtail,
+  paired with a lower-right wing separated by a clean diagonal spine gap that stays legible down to 14–16 px.
+- **App icon.** Pure white swallowtail silhouette set over a four-corner spectrum mesh squircle (warm gold top-left,
+  vivid magenta top-right, electric violet bottom-left, sky cyan bottom-right) with a soft specular inner rim.
+- **Brand lockup mark.** Standalone silhouette filled with an indigo → violet → magenta sweep (`#5846FF` → `#8C48FF`
+  → `#FF52A8`).
+- **Menu bar / bar glyph.** Monochrome template: **On** uses the solid two-wing silhouette; **Off** uses a crisp
+  single-spine outline (no diagonal slash).
 
-`render.swift` is the source of truth: it draws every size from geometry (no scaling) and writes the Xcode asset
-catalog, the PNGs here and both SVGs.
+`render.swift` is the source of truth: it draws every size from pure Bezier geometry and writes the Xcode asset
+catalog, the PNGs here, and both SVGs.
 
 ```sh
 swift brand/render.swift macos/KiteLink/Assets.xcassets brand
 ```
 
-## Colour — Dawn
+## Colour
 
 | | Hex | Use |
 |---|---|---|
-| Peach | `#FFC2B0` | the sail's sweep, at the nose |
-| Rose | `#FF8FA8` | the sweep (38%) and the node's centre |
-| Lilac | `#B79CFF` | the sweep (68%) |
-| Sky | `#6F94FF` | the sweep, at the tail |
-| **Dawn Violet** | `#6D74F4` (light) · `#828AFC` (dark) | the accent: selection, switches, primary buttons |
-| Dawn sky | `#FFF8F3` → `#FFE3EC` | icon background, top to bottom |
+| Solar Gold | `#FFE63B` | app icon top-left corner |
+| Vivid Magenta | `#FF2EA6` | app icon top-right corner |
+| Electric Violet | `#6D35FF` | app icon bottom-left corner & mark base |
+| Sky Cyan | `#00F0FF` | app icon bottom-right corner |
+| Mark Sweep | `#5846FF` → `#8C48FF` → `#FF52A8` | standalone brand mark & panel lockup |
+| Accent Violet | `#6D74F4` (light) · `#828AFC` (dark) | UI fallback accent (Android uses Material You dynamic colour) |
 
-In the apps, everything except the accent follows the system appearance (light and dark). The rose-to-violet sweep
-appears only where something is drawn rather than a system control (the quota bar). Latency uses the system green /
-orange / red — status colours are never brand colours.
+In the apps, everything except the accent follows the system appearance (light and dark). Latency uses semantic
+green / amber / red — status colours are never brand colours.
 
 ## Type
 
-The system typeface on every platform (SF Pro on Apple platforms). The wordmark is **KiteLink** — one word, capital K
-and L — in the system semibold with slightly tight tracking (−0.2 at 14 pt). Numbers that change (latency, traffic,
-ports) and protocol tags are monospaced.
-
-## Voice
-
-Plain and short. Say what happened and what to do: "Port 7890 is in use by another app. Quit it, or change the port
-in Settings › Proxy." Name things the way the provider and the core do (profile, group, node, rule). No exclamation
-marks, no jargon the user did not bring.
+The system typeface on every platform (SF Pro on Apple platforms, Roboto on Android, theme font on Omarchy). The
+wordmark is **KiteLink** — one word, capital K and L — in semibold with slightly tight tracking (−0.2 at 14 pt).
+Numbers that change (latency, traffic, ports, IPs) and protocol tags are tabular/monospaced.
 
 ## Don'ts
 
-- Don't add a line or a tail to the kite, or split the sail into separate pieces.
-- Don't set it upright or mirror it; the tilt is the climb.
-- Don't recolour the sweep outside the Dawn palette, or drop the node (one colour is black or white only).
-- Don't use the icon's background as a UI colour.
+- Don't mirror or rotate the swallowtail away from its upward-right climb.
+- Don't close the diagonal spine gap in the solid mark or draw a double spine in the outline glyph.
+- Don't add a slash across the menu bar glyph for the off state — use the outline variant instead.
+- Don't use the vibrant icon mesh background as a UI surface colour.

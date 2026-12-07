@@ -1,11 +1,15 @@
 import QtQuick
+import QtQuick.Shapes
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Native vector rendering of the KiteLink kite mark. Matches Omarchy's
-// TailscaleIcon pattern: crisp at 12px bar slot sizes and 24px hero headers,
-// fully theme-reactive with no blurry bitmap or SVG scaling quirks.
+// Native GPU-antialiased vector rendering of the KiteLink "Option G" swallowtail kite.
+// Uses QtQuick.Shapes CurveRenderer so curves stay razor-sharp at any HiDPI scale
+// (14-18px bar slots up to large panel headers):
+//   - active=true:  filled two-wing swallowtail silhouette ("Menubar on")
+//   - active=false: clean single-spine outline ("Menubar off")
+//   - colorful=true (when active): vibrant Option G gradient lockup
 Item {
   id: root
 
@@ -13,89 +17,118 @@ Item {
   property color color: Commons.Color.foreground
   property color badgeColor: Commons.Color.urgent
   property bool active: true
+  property bool colorful: false
   property bool crossed: false
   property bool warning: false
+  // Positive values add top optical headroom (in 0..24 units) so BarIconContent's
+  // tight-bounds centering places the heavier upper sail lower in the bar slot.
+  property real opticalShiftY: 0
 
   width: iconSize
   height: iconSize
   implicitWidth: iconSize
   implicitHeight: iconSize
 
-  onColorChanged: canvas.requestPaint()
-  onActiveChanged: canvas.requestPaint()
-  onIconSizeChanged: canvas.requestPaint()
+  // Normalized 0..24 vector space scaled cleanly to iconSize
+  Item {
+    anchors.centerIn: parent
+    width: 24
+    height: 24
+    scale: (root.iconSize * 0.94) / 24.0
 
-  Canvas {
-    id: canvas
-    anchors.fill: parent
-    antialiasing: true
-    renderStrategy: Canvas.Cooperative
+    // Transparent optical headroom anchor recognised by Omarchy's IconContentBounds
+    Rectangle {
+      visible: root.opticalShiftY > 0
+      x: 11
+      y: -root.opticalShiftY
+      width: 2
+      height: root.opticalShiftY
+      color: "transparent"
+    }
 
-    onPaint: {
-      var ctx = getContext("2d")
-      ctx.reset()
-      var w = width
-      var h = height
-      if (w <= 0 || h <= 0) return
+    // --- Active ("Menubar on" / brand lockup): two-piece swallowtail silhouette ---
+    Shape {
+      anchors.fill: parent
+      visible: root.active
+      preferredRendererType: Shape.CurveRenderer
+      antialiasing: true
 
-      ctx.save()
-      ctx.translate(w * 0.5, h * 0.5)
-      ctx.rotate(16 * Math.PI / 180)
-      var s = Math.min(w, h) / 24.0
+      // Piece 0: Upper-left wing + forked swallowtail
+      ShapePath {
+        strokeWidth: 0
+        strokeColor: "transparent"
+        fillColor: root.colorful ? "transparent" : root.color
+        fillGradient: root.colorful ? brandGradient : null
 
-      // Kite body silhouette (matches brand/mark.svg proportions)
-      ctx.beginPath()
-      ctx.moveTo(0, -10.4 * s)
-      ctx.quadraticCurveTo(4.6 * s, -7.6 * s, 8.2 * s, -2.0 * s)
-      ctx.quadraticCurveTo(4.6 * s, 5.1 * s, 0, 11.4 * s)
-      ctx.quadraticCurveTo(-4.6 * s, 5.1 * s, -8.2 * s, -2.0 * s)
-      ctx.quadraticCurveTo(-4.6 * s, -7.6 * s, 0, -10.4 * s)
-      ctx.closePath()
-
-      ctx.fillStyle = root.color
-      if (root.active) {
-        ctx.fill()
-      } else {
-        ctx.globalAlpha = 0.28
-        ctx.fill()
-        ctx.globalAlpha = 1.0
-        ctx.strokeStyle = root.color
-        ctx.lineWidth = Math.max(1.2, 1.5 * s)
-        ctx.stroke()
+        startX: 21.65; startY: 0.05
+        PathCubic { control1X: 15.05; control1Y: 0.65; control2X: 8.55; control2Y: 3.10; x: 3.15; y: 7.35 }
+        PathCubic { control1X: 7.60; control1Y: 7.50; control2X: 10.46; control2Y: 9.10; x: 10.46; y: 11.10 }
+        PathCubic { control1X: 10.46; control1Y: 13.00; control2X: 5.20; control2Y: 15.60; x: 0.82; y: 20.10 }
+        PathCubic { control1X: 3.80; control1Y: 18.00; control2X: 6.20; control2Y: 17.10; x: 7.55; y: 17.75 }
+        PathCubic { control1X: 8.20; control1Y: 18.10; control2X: 7.20; control2Y: 21.00; x: 5.64; y: 23.90 }
+        PathCubic { control1X: 8.25; control1Y: 21.80; control2X: 9.35; control2Y: 19.60; x: 10.05; y: 17.00 }
+        PathCubic { control1X: 11.55; control1Y: 12.10; control2X: 15.65; control2Y: 6.00; x: 21.65; y: 0.05 }
       }
 
-      // Inner spars & knot cutout (drawn in composite destination-out for crisp negative space)
-      if (root.active) {
-        ctx.globalCompositeOperation = "destination-out"
-        ctx.strokeStyle = "#000000"
-        ctx.lineWidth = Math.max(1.0, 1.3 * s)
-        ctx.lineCap = "round"
+      // Piece 1: Lower-right wing separated by crisp curved spine gap
+      ShapePath {
+        strokeWidth: 0
+        strokeColor: "transparent"
+        fillColor: root.colorful ? "transparent" : root.color
+        fillGradient: root.colorful ? brandGradient : null
 
-        ctx.beginPath()
-        ctx.moveTo(0, -10.4 * s)
-        ctx.lineTo(0, -5.2 * s)
-        ctx.moveTo(0, -0.6 * s)
-        ctx.lineTo(0, 11.4 * s)
-        ctx.moveTo(-8.2 * s, -2.0 * s)
-        ctx.quadraticCurveTo(-4.1 * s, -3.0 * s, -2.4 * s, -3.0 * s)
-        ctx.moveTo(2.4 * s, -3.0 * s)
-        ctx.quadraticCurveTo(4.1 * s, -3.0 * s, 8.2 * s, -2.0 * s)
-        ctx.stroke()
-
-        ctx.beginPath()
-        ctx.arc(0, -3.0 * s, 2.2 * s, 0, Math.PI * 2)
-        ctx.fillStyle = "#000000"
-        ctx.fill()
-
-        // Center dot back in foreground color
-        ctx.globalCompositeOperation = "source-over"
-        ctx.beginPath()
-        ctx.arc(0, -3.0 * s, 0.9 * s, 0, Math.PI * 2)
-        ctx.fillStyle = root.color
-        ctx.fill()
+        startX: 22.25; startY: 0.35
+        PathQuad { controlX: 22.92; controlY: 7.00; x: 23.18; y: 13.85 }
+        PathCubic { control1X: 18.60; control1Y: 11.90; control2X: 14.30; control2Y: 13.80; x: 10.65; y: 18.45 }
+        PathCubic { control1X: 13.45; control1Y: 12.75; control2X: 17.55; control2Y: 6.45; x: 22.25; y: 0.35 }
       }
 
-      ctx.restore()
+      LinearGradient {
+        id: brandGradient
+        x1: 1.0; y1: 22.0
+        x2: 23.0; y2: 1.0
+        GradientStop { position: 0.00; color: "#5846FF" }
+        GradientStop { position: 0.48; color: "#8C48FF" }
+        GradientStop { position: 0.85; color: "#C842FF" }
+        GradientStop { position: 1.00; color: "#FF52A8" }
+      }
+    }
+
+    // --- Inactive ("Menubar off"): crisp single-spine outline ---
+    Shape {
+      anchors.fill: parent
+      visible: !root.active
+      preferredRendererType: Shape.CurveRenderer
+      antialiasing: true
+
+      ShapePath {
+        fillColor: "transparent"
+        strokeColor: root.color
+        strokeWidth: 1.55
+        joinStyle: ShapePath.RoundJoin
+        capStyle: ShapePath.RoundCap
+
+        startX: 21.75; startY: 0.85
+        PathCubic { control1X: 15.20; control1Y: 1.35; control2X: 8.75; control2Y: 3.60; x: 3.45; y: 7.50 }
+        PathCubic { control1X: 7.70; control1Y: 7.70; control2X: 10.35; control2Y: 9.20; x: 10.35; y: 11.10 }
+        PathCubic { control1X: 10.35; control1Y: 12.95; control2X: 5.35; control2Y: 15.45; x: 1.35; y: 19.65 }
+        PathCubic { control1X: 4.00; control1Y: 17.90; control2X: 6.20; control2Y: 17.10; x: 7.45; y: 17.75 }
+        PathCubic { control1X: 8.05; control1Y: 18.10; control2X: 7.15; control2Y: 20.75; x: 5.85; y: 23.15 }
+        PathCubic { control1X: 8.30; control1Y: 21.20; control2X: 9.55; control2Y: 19.25; x: 10.65; y: 17.50 }
+        PathCubic { control1X: 14.35; control1Y: 13.55; control2X: 18.65; control2Y: 11.85; x: 22.95; y: 13.65 }
+        PathQuad { controlX: 22.75; controlY: 7.25; x: 21.75; y: 0.85 }
+      }
+
+      ShapePath {
+        fillColor: "transparent"
+        strokeColor: root.color
+        strokeWidth: 1.45
+        joinStyle: ShapePath.RoundJoin
+        capStyle: ShapePath.RoundCap
+
+        startX: 21.75; startY: 0.85
+        PathCubic { control1X: 16.45; control1Y: 6.30; control2X: 12.65; control2Y: 12.25; x: 10.65; y: 17.50 }
+      }
     }
   }
 
@@ -121,6 +154,7 @@ Item {
 
     Text {
       anchors.centerIn: parent
+      textFormat: Text.PlainText
       text: "!"
       color: Commons.Color.background
       font.family: Style.font.family

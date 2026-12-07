@@ -37,8 +37,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -47,86 +48,190 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Icon
 
-val DawnPeach = Color(0xFFFFC2B0)
-val DawnRose = Color(0xFFFF8FA8)
-val DawnLilac = Color(0xFFB79CFF)
-val DawnSky = Color(0xFF6F94FF)
-val DawnBgTop = Color(0xFFFFF8F3)
-val DawnBgBottom = Color(0xFFFFE3EC)
+val OptionGGold = Color(0xFFFFE63B)
+val OptionGOrange = Color(0xFFFF8A2B)
+val OptionGCoral = Color(0xFFFF5E6C)
+val OptionGMagenta = Color(0xFFFF2EA6)
+val OptionGViolet = Color(0xFF6D35FF)
+val OptionGDeepViolet = Color(0xFF5E2BFF)
+val OptionGAzure = Color(0xFF008CFF)
+val OptionGCyan = Color(0xFF00F0FF)
+
+val OptionGMarkIndigo = Color(0xFF5846FF)
+val OptionGMarkViolet = Color(0xFF8C48FF)
+val OptionGMarkOrchid = Color(0xFFC842FF)
+val OptionGMarkPink = Color(0xFFFF52A8)
 
 /**
- * Native Compose Canvas rendering of the KiteLink kite mark matching the macOS Dawn brand
- * (peach -> rose -> lilac -> sky gradient sail with crisp white crossing spars and no center ring).
+ * Native Compose Canvas rendering of the KiteLink "Option G" swallowtail kite mark:
+ * - active=true, monochrome=false: indigo -> violet -> magenta gradient two-wing swallowtail
+ * - active=true, monochrome=true:  solid [color] two-wing swallowtail (e.g. white on app badge)
+ * - active=false:                  clean single-spine hollow outline ("Menubar off")
  */
 @Composable
 fun KiteMark(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     active: Boolean = true,
-    crossed: Boolean = false,
+    monochrome: Boolean = false,
 ) {
     Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val s = minOf(w, h) / 24f
+        val side = minOf(size.width, size.height) * 0.94f
+        val k = side / 24f
+        val ox = (size.width - side) / 2f
+        val oy = (size.height - side) / 2f
 
-        translate(left = w * 0.5f, top = h * 0.48f) {
-            rotate(degrees = 16f, pivot = Offset.Zero) {
-                val kite = Path().apply {
-                    moveTo(0f, -10.4f * s)
-                    quadraticTo(4.6f * s, -7.6f * s, 8.2f * s, -2.0f * s)
-                    quadraticTo(4.6f * s, 5.1f * s, 0f, 11.4f * s)
-                    quadraticTo(-4.6f * s, 5.1f * s, -8.2f * s, -2.0f * s)
-                    quadraticTo(-4.6f * s, -7.6f * s, 0f, -10.4f * s)
-                    close()
-                }
-                val spars = Path().apply {
-                    moveTo(0f, -10.4f * s)
-                    lineTo(0f, 11.4f * s)
-                    moveTo(-8.2f * s, -2.0f * s)
-                    quadraticTo(0f, -3.5f * s, 8.2f * s, -2.0f * s)
-                }
-
+        translate(left = ox, top = oy) {
+            scale(scaleX = k, scaleY = k, pivot = Offset.Zero) {
                 if (active) {
-                    val dawnSweep = Brush.linearGradient(
-                        0.0f to DawnPeach,
-                        0.38f to DawnRose,
-                        0.68f to DawnLilac,
-                        1.0f to DawnSky,
-                        start = Offset(-8.2f * s, -10.4f * s),
-                        end = Offset(8.2f * s, 11.4f * s),
-                    )
-                    drawPath(kite, brush = dawnSweep)
-                    drawPath(
-                        spars,
-                        color = Color.White.copy(alpha = 0.94f),
-                        style = Stroke(width = maxOf(1.1f, 0.95f * s), cap = StrokeCap.Round),
-                    )
+                    val leftWing = Path().apply {
+                        moveTo(21.65f, 0.05f)
+                        cubicTo(15.05f, 0.65f, 8.55f, 3.10f, 3.15f, 7.35f)
+                        cubicTo(7.60f, 7.50f, 10.46f, 9.10f, 10.46f, 11.10f)
+                        cubicTo(10.46f, 13.00f, 5.20f, 15.60f, 0.82f, 20.10f)
+                        cubicTo(3.80f, 18.00f, 6.20f, 17.10f, 7.55f, 17.75f)
+                        cubicTo(8.20f, 18.10f, 7.20f, 21.00f, 5.64f, 23.90f)
+                        cubicTo(8.25f, 21.80f, 9.35f, 19.60f, 10.05f, 17.00f)
+                        cubicTo(11.55f, 12.10f, 15.65f, 6.00f, 21.65f, 0.05f)
+                        close()
+                    }
+                    val rightWing = Path().apply {
+                        moveTo(22.25f, 0.35f)
+                        quadraticTo(22.92f, 7.00f, 23.18f, 13.85f)
+                        cubicTo(18.60f, 11.90f, 14.30f, 13.80f, 10.65f, 18.45f)
+                        cubicTo(13.45f, 12.75f, 17.55f, 6.45f, 22.25f, 0.35f)
+                        close()
+                    }
+
+                    if (monochrome) {
+                        drawPath(leftWing, color = color)
+                        drawPath(rightWing, color = color)
+                    } else {
+                        val sweep = Brush.linearGradient(
+                            0.00f to OptionGMarkIndigo,
+                            0.48f to OptionGMarkViolet,
+                            0.84f to OptionGMarkOrchid,
+                            1.00f to OptionGMarkPink,
+                            start = Offset(1f, 22f),
+                            end = Offset(23f, 1f),
+                        )
+                        drawPath(leftWing, brush = sweep)
+                        drawPath(rightWing, brush = sweep)
+                    }
                 } else {
-                    drawPath(kite, color = color.copy(alpha = 0.14f))
+                    val outer = Path().apply {
+                        moveTo(21.75f, 0.85f)
+                        cubicTo(15.20f, 1.35f, 8.75f, 3.60f, 3.45f, 7.50f)
+                        cubicTo(7.70f, 7.70f, 10.35f, 9.20f, 10.35f, 11.10f)
+                        cubicTo(10.35f, 12.95f, 5.35f, 15.45f, 1.35f, 19.65f)
+                        cubicTo(4.00f, 17.90f, 6.20f, 17.10f, 7.45f, 17.75f)
+                        cubicTo(8.05f, 18.10f, 7.15f, 20.75f, 5.85f, 23.15f)
+                        cubicTo(8.30f, 21.20f, 9.55f, 19.25f, 10.65f, 17.50f)
+                        cubicTo(14.35f, 13.55f, 18.65f, 11.85f, 22.95f, 13.65f)
+                        quadraticTo(22.75f, 7.25f, 21.75f, 0.85f)
+                        close()
+                    }
+                    val spine = Path().apply {
+                        moveTo(21.75f, 0.85f)
+                        cubicTo(16.45f, 6.30f, 12.65f, 12.25f, 10.65f, 17.50f)
+                    }
                     drawPath(
-                        kite,
-                        color = color.copy(alpha = 0.78f),
-                        style = Stroke(width = maxOf(1.4f, 1.25f * s), cap = StrokeCap.Round),
+                        outer,
+                        color = color.copy(alpha = 0.84f),
+                        style = Stroke(width = 1.55f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                     drawPath(
-                        spars,
-                        color = color.copy(alpha = 0.55f),
-                        style = Stroke(width = maxOf(1.0f, 0.85f * s), cap = StrokeCap.Round),
+                        spine,
+                        color = color.copy(alpha = 0.84f),
+                        style = Stroke(width = 1.45f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                 }
             }
         }
+    }
+}
 
-        if (crossed) {
-            val pad = w * 0.16f
-            drawLine(
-                color = color,
-                start = Offset(pad, h - pad),
-                end = Offset(w - pad, pad),
-                strokeWidth = maxOf(1.8f, h * 0.085f),
-                cap = StrokeCap.Round,
-            )
+/**
+ * Vibrant Option G 4-corner spectrum mesh squircle background with pure white swallowtail kite.
+ */
+@Composable
+fun KiteAppBadge(
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val base = Brush.linearGradient(
+            0.00f to OptionGGold,
+            0.32f to OptionGCoral,
+            0.68f to OptionGViolet,
+            1.00f to OptionGCyan,
+            start = Offset.Zero,
+            end = Offset(w, h),
+        )
+        drawRect(brush = base)
+        drawRect(
+            brush = Brush.radialGradient(
+                0.00f to OptionGGold.copy(alpha = 0.98f),
+                0.55f to OptionGOrange.copy(alpha = 0.45f),
+                1.00f to Color.Transparent,
+                center = Offset(w * 0.12f, h * 0.10f),
+                radius = w * 0.62f,
+            ),
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                0.00f to OptionGMagenta.copy(alpha = 0.94f),
+                0.60f to Color(0xFFA12BFF).copy(alpha = 0.45f),
+                1.00f to Color.Transparent,
+                center = Offset(w * 0.88f, h * 0.18f),
+                radius = w * 0.56f,
+            ),
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                0.00f to OptionGDeepViolet.copy(alpha = 0.95f),
+                0.60f to Color(0xFF9A2EFF).copy(alpha = 0.40f),
+                1.00f to Color.Transparent,
+                center = Offset(w * 0.18f, h * 0.90f),
+                radius = w * 0.58f,
+            ),
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                0.00f to OptionGCyan.copy(alpha = 0.98f),
+                0.55f to OptionGAzure.copy(alpha = 0.65f),
+                1.00f to Color.Transparent,
+                center = Offset(w * 0.88f, h * 0.88f),
+                radius = w * 0.60f,
+            ),
+        )
+
+        val side = minOf(w, h) * 0.68f
+        val k = side / 24f
+        translate(left = (w - side) / 2f, top = (h - side) / 2f + h * 0.015f) {
+            scale(scaleX = k, scaleY = k, pivot = Offset.Zero) {
+                val leftWing = Path().apply {
+                    moveTo(21.65f, 0.05f)
+                    cubicTo(15.05f, 0.65f, 8.55f, 3.10f, 3.15f, 7.35f)
+                    cubicTo(7.60f, 7.50f, 10.46f, 9.10f, 10.46f, 11.10f)
+                    cubicTo(10.46f, 13.00f, 5.20f, 15.60f, 0.82f, 20.10f)
+                    cubicTo(3.80f, 18.00f, 6.20f, 17.10f, 7.55f, 17.75f)
+                    cubicTo(8.20f, 18.10f, 7.20f, 21.00f, 5.64f, 23.90f)
+                    cubicTo(8.25f, 21.80f, 9.35f, 19.60f, 10.05f, 17.00f)
+                    cubicTo(11.55f, 12.10f, 15.65f, 6.00f, 21.65f, 0.05f)
+                    close()
+                }
+                val rightWing = Path().apply {
+                    moveTo(22.25f, 0.35f)
+                    quadraticTo(22.92f, 7.00f, 23.18f, 13.85f)
+                    cubicTo(18.60f, 11.90f, 14.30f, 13.80f, 10.65f, 18.45f)
+                    cubicTo(13.45f, 12.75f, 17.55f, 6.45f, 22.25f, 0.35f)
+                    close()
+                }
+                drawPath(leftWing, color = Color.White)
+                drawPath(rightWing, color = Color.White)
+            }
         }
     }
 }

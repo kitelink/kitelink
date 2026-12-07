@@ -1,12 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF8F3"/><stop offset="1" stop-color="#FFE3EC"/></linearGradient>
-    <linearGradient id="sweep" gradientUnits="userSpaceOnUse" x1="-212" y1="-265" x2="212" y2="300"><stop offset="0%" stop-color="#FFC2B0"/><stop offset="38%" stop-color="#FF8FA8"/><stop offset="68%" stop-color="#B79CFF"/><stop offset="100%" stop-color="#6F94FF"/></linearGradient>
-    <filter id="lift" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#0B2545" flood-opacity="0.22"/></filter>
+    <linearGradient id="markSweep" x1="1" y1="22" x2="23" y2="1" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5846FF"/>
+      <stop offset="48%" stop-color="#8C48FF"/>
+      <stop offset="84%" stop-color="#C842FF"/>
+      <stop offset="100%" stop-color="#FF52A8"/>
+    </linearGradient>
   </defs>
-  <g transform="translate(512 512) rotate(16) scale(1.4) translate(0 -18)">
-    <path d="M0 -265 Q118 -196 212 -52 Q118 132 0 300 Q-118 132 -212 -52 Q-118 -196 0 -265 Z" fill="url(#sweep)"/>
-    <path d="M0 -265 L0 -140 M0 -16 L0 300 M-212 -52 Q-106 -78 -62 -78 M62 -78 Q106 -78 212 -52" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round"/>
-    <circle cx="0" cy="-78" r="56" fill="#FFFFFF"/><circle cx="0" cy="-78" r="22" fill="#FF8FA8"/>
+  <g transform="translate(82 82) scale(35.8333)" fill="url(#markSweep)">
+    <path d="M21.65 0.05 C15.05 0.65 8.55 3.1 3.15 7.35 C7.6 7.5 10.46 9.1 10.46 11.1 C10.46 13 5.2 15.6 0.82 20.1 C3.8 18 6.2 17.1 7.55 17.75 C8.2 18.1 7.2 21 5.64 23.9 C8.25 21.8 9.35 19.6 10.05 17 C11.55 12.1 15.65 6 21.65 0.05 Z"/>
+    <path d="M22.25 0.35 Q22.92 7 23.18 13.85 C18.6 11.9 14.3 13.8 10.65 18.45 C13.45 12.75 17.55 6.45 22.25 0.35 Z"/>
   </g>
 </svg>

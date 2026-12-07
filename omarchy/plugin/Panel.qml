@@ -82,8 +82,9 @@ Panel {
           iconSize: button.iconSize
           color: root.barIconColor
           badgeColor: root.urgent
-          active: kite.coreRunning
-          crossed: kite.coreState === "stopped"
+          active: kite.coreRunning && kite.systemProxy
+          opticalShiftY: 4.5
+          crossed: false
           warning: kite.coreState === "failed"
         }
       }
@@ -182,8 +183,9 @@ Panel {
               iconSize: Style.font.display
               color: kite.coreRunning ? root.foreground : root.dim
               badgeColor: root.urgent
-              active: kite.coreRunning
-              crossed: kite.coreState === "stopped"
+              active: kite.coreRunning && kite.systemProxy
+              colorful: kite.coreRunning && kite.systemProxy
+              crossed: false
               warning: kite.coreState === "failed"
             }
           }

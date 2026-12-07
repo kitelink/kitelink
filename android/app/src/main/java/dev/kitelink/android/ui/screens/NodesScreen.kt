@@ -92,8 +92,7 @@ import androidx.compose.ui.unit.sp
 import dev.kitelink.android.core.ClashApi
 import dev.kitelink.android.core.KiteController
 import dev.kitelink.android.model.Models
-import dev.kitelink.android.ui.components.DawnBgBottom
-import dev.kitelink.android.ui.components.DawnBgTop
+import dev.kitelink.android.ui.components.KiteAppBadge
 import dev.kitelink.android.ui.components.KiteMark
 import dev.kitelink.android.ui.components.KiteSwitch
 import dev.kitelink.android.ui.theme.LocalKiteColors
@@ -487,17 +486,10 @@ fun NodesScreen(
                                     modifier = Modifier.padding(32.dp),
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(24.dp),
+                                        shape = RoundedCornerShape(22.dp),
                                         modifier = Modifier.size(72.dp),
                                     ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(Brush.verticalGradient(listOf(DawnBgTop, DawnBgBottom))),
-                                        ) {
-                                            KiteMark(modifier = Modifier.size(46.dp), active = true)
-                                        }
+                                        KiteAppBadge(modifier = Modifier.fillMaxSize())
                                     }
                                     Text(
                                         text = if (starting) "Starting mihomo core…" else "Ready to fly",
@@ -859,32 +851,30 @@ private fun ConnectionHeroCard(
 
     val kiteBadge: @Composable () -> Unit = {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = if (running) DawnBgTop else MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier.size(if (stacked) 44.dp else 50.dp),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = if (running) {
-                    Modifier
-                        .fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(DawnBgTop, DawnBgBottom)))
-                } else {
-                    Modifier.fillMaxSize()
-                },
-            ) {
-                if (starting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.6.dp,
-                    )
-                } else {
-                    KiteMark(
-                        modifier = Modifier.size(if (stacked) 28.dp else 32.dp),
-                        color = contentColor.copy(alpha = 0.72f),
-                        active = running,
-                        crossed = !running && !failed,
-                    )
+            when {
+                starting -> {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.6.dp,
+                        )
+                    }
+                }
+                running -> {
+                    KiteAppBadge(modifier = Modifier.fillMaxSize())
+                }
+                else -> {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        KiteMark(
+                            modifier = Modifier.size(if (stacked) 24.dp else 28.dp),
+                            color = contentColor.copy(alpha = 0.72f),
+                            active = false,
+                        )
+                    }
                 }
             }
         }
