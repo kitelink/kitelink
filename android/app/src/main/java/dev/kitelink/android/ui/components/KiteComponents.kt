@@ -178,9 +178,9 @@ fun KiteAppBadge(
         val h = size.height
         drawRect(color = if (darkTheme) KiteDarkTileBg else KiteLightTileBg)
 
-        val side = minOf(w, h) * 0.68f
+        val side = minOf(w, h) * 0.60f
         val k = side / 24f
-        translate(left = (w - side) / 2f, top = (h - side) / 2f + h * 0.015f) {
+        translate(left = (w - side) / 2f - w * 0.015f, top = (h - side) / 2f + h * 0.02f) {
             scale(scaleX = k, scaleY = k, pivot = Offset.Zero) {
                 val leftWing = Path().apply {
                     moveTo(21.65f, 0.05f)
