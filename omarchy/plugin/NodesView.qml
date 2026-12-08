@@ -6,8 +6,8 @@ import qs.Ui
 import "NodeName.js" as NodeName
 
 // Main KiteLink view: "The window is the node list."
-// Mode switch + active profile pill, group tabs, filter/sort/test bar,
-// and a responsive 2-column grid of nodes with flags, protocols, and latency.
+// Compact single-row Mode + collapsible Group switcher + on-demand Filter/Sort/Test,
+// and a spacious 2-column grid of nodes with clickable per-node latency badges.
 Column {
   id: root
 
@@ -23,12 +23,63 @@ Column {
   signal nodeCursorChanged(int idx)
 
   property string filterText: ""
+  property bool filterOpen: false
+  property bool groupsExpanded: false
   property bool sortByLatency: false
   property string onboardUrl: ""
   property string onboardError: ""
 
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property color accent: Commons.Color.accent
+
+  Connections {
+    target: root.service
+    function onPanelOpenChanged() {
+      if (!root.service.panelOpen) {
+        root.groupsExpanded = false
+        if (root.filterOpen) root.closeFilter()
+      }
+    }
+  }
+
+  function escapeTooltip(s) {
+    return String(s || "").replace(/</g, "&lt;")
+  }
+
+  function openFilter() {
+    if (!service.coreRunning || service.currentGroup === null) return
+    groupsExpanded = false
+    filterOpen = true
+    Qt.callLater(function() {
+      filterField.forceActiveFocus()
+    })
+  }
+
+  function closeFilter() {
+    filterText = ""
+    filterField.text = ""
+    filterField.focus = false
+    filterOpen = false
+    cursorIndex = -1
+  }
+
+  function toggleGroups() {
+    if (!service.coreRunning || service.groups.length === 0) return
+    groupsExpanded = !groupsExpanded
+  }
+
+  // Returns true if an inline overlay (filter bar or group picker) was dismissed.
+  function dismissOverlays() {
+    if (filterOpen) {
+      closeFilter()
+      return true
+    }
+    if (groupsExpanded) {
+      groupsExpanded = false
+      return true
+    }
+    return false
+  }
 
   readonly property var currentNodes: {
     var g = service.currentGroup
@@ -77,7 +128,7 @@ Column {
     return urgent
   }
 
-  spacing: Style.space(10)
+  spacing: Style.space(8)
 
   // ---------- Onboarding (no profiles yet) ----------
   Column {
@@ -154,11 +205,13 @@ Column {
     }
   }
 
-  // ---------- Mode + Active Profile Row ----------
+  // ---------- Compact Single-Row Control Bar ----------
+  // Left: Rule | Global | Direct
+  // Right: Collapsible Group selector + Filter icon + Sort icon + Group test icon
   Item {
     visible: service.profiles.length > 0
     width: parent.width
-    height: Math.max(modeGroup.implicitHeight, profileChip.implicitHeight)
+    height: Math.max(modeGroup.implicitHeight, compactActions.implicitHeight)
 
     ButtonGroup {
       id: modeGroup
@@ -168,7 +221,8 @@ Column {
       foreground: root.foreground
       accent: root.accent
       fontFamily: root.fontFamily
-      fontSize: Style.font.bodySmall
+      fontSize: Style.font.caption
+      spacing: Style.space(4)
       value: service.mode
       options: [
         { value: "rule", label: "Rule" },
@@ -178,20 +232,171 @@ Column {
       onChanged: function(v) { service.setMode(v) }
     }
 
-    Button {
-      id: profileChip
+    Row {
+      id: compactActions
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      width: Math.min(implicitWidth, parent.width - modeGroup.implicitWidth - Style.space(8))
+      spacing: Style.space(4)
+
+      // Collapsible group trigger (replaces permanent group strip)
+      Button {
+        id: groupPickerBtn
+        visible: service.coreRunning && service.groups.length > 0
+        width: Math.min(implicitWidth, Style.space(116))
+        text: (service.currentGroup ? service.currentGroup.name : "Groups") + (root.groupsExpanded ? " 󰅃" : " 󰅀")
+        selected: root.groupsExpanded
+        bordered: true
+        foreground: root.groupsExpanded ? root.accent : root.foreground
+        accent: root.accent
+        fontFamily: root.fontFamily
+        fontSize: Style.font.caption
+        verticalPadding: Style.space(3)
+        horizontalPadding: Style.space(7)
+        tooltipText: service.groups.length > 1
+          ? ("Switch proxy group (" + service.groups.length + " groups · shortcut: g)")
+          : (service.currentGroup ? root.escapeTooltip(service.currentGroup.name) : "Proxy group")
+        onClicked: root.toggleGroups()
+      }
+
+      Button {
+        visible: !!(service.coreRunning && service.currentGroup && NodeName.isAutomatic(service.currentGroup.type) && service.currentGroup.fixed)
+        text: "Auto"
+        bordered: true
+        tooltipText: "Clear manual pick so the group chooses automatically"
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+        fontSize: Style.font.caption
+        verticalPadding: Style.space(3)
+        horizontalPadding: Style.space(6)
+        onClicked: if (service.currentGroup) service.unfixGroup(service.currentGroup.name)
+      }
+
+      PanelActionButton {
+        visible: service.coreRunning && service.currentGroup !== null
+        anchors.verticalCenter: parent.verticalCenter
+        iconText: "󰍉"
+        bordered: true
+        hasCursor: root.filterOpen || root.filterText.trim() !== ""
+        foreground: (root.filterOpen || root.filterText.trim() !== "") ? root.accent : root.foreground
+        hoverColor: root.accent
+        fontFamily: root.fontFamily
+        tooltipText: root.filterOpen ? "Hide filter (Esc)" : "Filter nodes (shortcut: /)"
+        onClicked: {
+          if (root.filterOpen) root.closeFilter()
+          else root.openFilter()
+        }
+      }
+
+      PanelActionButton {
+        visible: service.coreRunning && service.currentGroup !== null
+        anchors.verticalCenter: parent.verticalCenter
+        iconText: "󰒺"
+        bordered: true
+        hasCursor: root.sortByLatency
+        foreground: root.sortByLatency ? root.accent : root.foreground
+        hoverColor: root.accent
+        fontFamily: root.fontFamily
+        tooltipText: root.sortByLatency ? "Sorted by latency (click for config order)" : "Sort by latency"
+        onClicked: root.sortByLatency = !root.sortByLatency
+      }
+
+      Button {
+        visible: service.coreRunning && service.currentGroup !== null
+        property bool groupTesting: !!(service.currentGroup && service.isTesting(service.currentGroup.name))
+        iconText: groupTesting ? "󰑐" : "󱐋"
+        iconSpinning: groupTesting
+        bordered: true
+        enabled: !groupTesting
+        foreground: root.foreground
+        accent: root.accent
+        fontFamily: root.fontFamily
+        iconSize: Style.font.iconSmall
+        verticalPadding: Style.space(3)
+        horizontalPadding: Style.space(6)
+        tooltipText: "Test latency of every node in this group (shortcut: t)"
+        onClicked: if (service.currentGroup) service.testGroup(service.currentGroup.name)
+      }
+    }
+  }
+
+  // ---------- Collapsible Proxy Group Picker ----------
+  BorderSurface {
+    id: groupDrawer
+    visible: root.groupsExpanded && service.coreRunning && service.groups.length > 0
+    width: parent.width
+    implicitHeight: groupFlow.implicitHeight + Style.space(12)
+    radius: Style.cornerRadius
+    color: Style.normalFillFor(root.foreground, root.accent)
+    borderSpec: Border.controlSpec("normal", root.foreground, root.accent)
+
+    Flow {
+      id: groupFlow
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.margins: Style.space(6)
+      spacing: Style.space(5)
+
+      Repeater {
+        model: service.groups
+
+        Button {
+          required property var modelData
+          property bool isSelected: service.currentGroup && service.currentGroup.name === modelData.name
+          text: modelData.name
+          selected: isSelected
+          bordered: true
+          foreground: root.foreground
+          accent: root.accent
+          fontFamily: root.fontFamily
+          fontSize: Style.font.caption
+          verticalPadding: Style.space(3)
+          horizontalPadding: Style.space(7)
+          tooltipText: modelData.now
+            ? root.escapeTooltip(modelData.name + " → " + NodeName.parse(modelData.now).display)
+            : root.escapeTooltip(modelData.name)
+          onClicked: {
+            service.selectedGroup = modelData.name
+            root.cursorIndex = -1
+            root.groupsExpanded = false
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- On-Demand Filter Bar (hidden by default) ----------
+  Row {
+    id: filterRow
+    visible: root.filterOpen && service.coreRunning && service.currentGroup !== null
+    width: parent.width
+    spacing: Style.space(6)
+
+    TextField {
+      id: filterField
+      width: parent.width - clearFilterBtn.implicitWidth - parent.spacing
+      verticalPadding: Style.space(4)
+      placeholderText: service.currentGroup
+        ? ("Filter " + root.currentNodes.length + " nodes…")
+        : "Filter nodes…"
+      text: root.filterText
+      onTextChanged: {
+        root.filterText = text
+        root.cursorIndex = -1
+      }
+      Keys.onEscapePressed: root.closeFilter()
+    }
+
+    PanelActionButton {
+      id: clearFilterBtn
+      anchors.verticalCenter: parent.verticalCenter
+      iconText: "✕"
       bordered: true
-      iconText: "󰘬"
-      text: service.activeProfile ? service.activeProfile.name : "Profiles"
-      tooltipText: "Manage profiles & subscriptions"
-      foreground: root.foreground
+      foreground: root.dim
+      hoverColor: root.urgent
       fontFamily: root.fontFamily
-      fontSize: Style.font.bodySmall
-      iconSize: Style.font.iconSmall
-      onClicked: root.openProfiles()
+      tooltipText: "Clear & hide filter"
+      onClicked: root.closeFilter()
     }
   }
 
@@ -252,128 +457,15 @@ Column {
     }
   }
 
-  // ---------- Proxy Groups Strip ----------
-  Flickable {
-    id: groupStrip
-    visible: service.coreRunning && service.groups.length > 0
-    width: parent.width
-    height: groupRow.implicitHeight
-    contentWidth: groupRow.implicitWidth
-    contentHeight: groupRow.implicitHeight
-    clip: true
-    boundsBehavior: Flickable.StopAtBounds
-    flickableDirection: Flickable.HorizontalFlick
-
-    Row {
-      id: groupRow
-      spacing: Style.space(6)
-
-      Repeater {
-        model: service.groups
-
-        Button {
-          required property var modelData
-          property bool isSelected: service.currentGroup && service.currentGroup.name === modelData.name
-          text: modelData.name
-          selected: isSelected
-          bordered: true
-          foreground: root.foreground
-          accent: root.accent
-          fontFamily: root.fontFamily
-          fontSize: Style.font.bodySmall
-          verticalPadding: Style.space(4)
-          horizontalPadding: Style.space(8)
-          tooltipText: modelData.now ? (modelData.name + " → " + NodeName.parse(modelData.now).display) : modelData.name
-          onClicked: {
-            service.selectedGroup = modelData.name
-            root.cursorIndex = -1
-          }
-        }
-      }
-    }
-  }
-
-  // ---------- Filter + Sort + Test Toolbar ----------
-  Item {
-    visible: service.coreRunning && service.currentGroup !== null
-    width: parent.width
-    height: Math.max(filterField.implicitHeight, toolbarRight.implicitHeight)
-
-    TextField {
-      id: filterField
-      anchors.left: parent.left
-      anchors.right: toolbarRight.left
-      anchors.rightMargin: Style.space(6)
-      anchors.verticalCenter: parent.verticalCenter
-      verticalPadding: Style.space(4)
-      placeholderText: service.currentGroup
-        ? ("Filter " + root.currentNodes.length + " nodes…")
-        : "Filter nodes…"
-      text: root.filterText
-      onTextChanged: {
-        root.filterText = text
-        root.cursorIndex = -1
-      }
-      Keys.onEscapePressed: {
-        if (text !== "") text = ""
-        else focus = false
-      }
-    }
-
-    Row {
-      id: toolbarRight
-      anchors.right: parent.right
-      anchors.verticalCenter: parent.verticalCenter
-      spacing: Style.space(4)
-
-      Button {
-        visible: !!(service.currentGroup && NodeName.isAutomatic(service.currentGroup.type) && service.currentGroup.fixed)
-        text: "Auto"
-        bordered: true
-        tooltipText: "Clear manual pick so the group chooses automatically"
-        foreground: root.foreground
-        fontFamily: root.fontFamily
-        fontSize: Style.font.caption
-        verticalPadding: Style.space(4)
-        horizontalPadding: Style.space(6)
-        onClicked: if (service.currentGroup) service.unfixGroup(service.currentGroup.name)
-      }
-
-      PanelActionButton {
-        iconText: "󰒺"
-        bordered: true
-        hasCursor: root.sortByLatency
-        foreground: root.sortByLatency ? root.accent : root.foreground
-        hoverColor: root.accent
-        fontFamily: root.fontFamily
-        tooltipText: root.sortByLatency ? "Sorted by latency (click for config order)" : "Sort by latency"
-        onClicked: root.sortByLatency = !root.sortByLatency
-      }
-
-      Button {
-        property bool groupTesting: !!(service.currentGroup && service.isTesting(service.currentGroup.name))
-        iconText: groupTesting ? "󰑐" : "󱐋"
-        iconSpinning: groupTesting
-        bordered: true
-        enabled: !groupTesting
-        foreground: root.foreground
-        accent: root.accent
-        fontFamily: root.fontFamily
-        iconSize: Style.font.iconSmall
-        verticalPadding: Style.space(4)
-        horizontalPadding: Style.space(7)
-        tooltipText: "Test latency of every node in this group"
-        onClicked: if (service.currentGroup) service.testGroup(service.currentGroup.name)
-      }
-    }
-  }
-
   // ---------- 2-Column Node Grid ----------
   Flickable {
     id: nodeFlick
     visible: service.coreRunning && service.currentGroup !== null
     width: parent.width
-    height: Math.min(Style.space(330), Math.max(Style.space(120), nodeGrid.implicitHeight + Style.space(4)))
+    readonly property real maxGridHeight: Style.space(410)
+      - (groupDrawer.visible ? groupDrawer.implicitHeight + Style.space(8) : 0)
+      - (filterRow.visible ? filterRow.implicitHeight + Style.space(8) : 0)
+    height: Math.min(Math.max(Style.space(180), maxGridHeight), Math.max(Style.space(120), nodeGrid.implicitHeight + Style.space(4)))
     contentWidth: width
     contentHeight: nodeGrid.implicitHeight
     clip: true
@@ -418,6 +510,7 @@ Column {
           MouseArea {
             anchors.fill: parent
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onEntered: root.nodeCursorChanged(index)
             onClicked: function(ev) {
@@ -471,7 +564,7 @@ Column {
                   textFormat: Text.PlainText
                   text: modelData.parsed.title
                   elide: Text.ElideRight
-                  color: cell.isSelected ? root.foreground : root.foreground
+                  color: root.foreground
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
                   font.bold: cell.isSelected
@@ -491,14 +584,15 @@ Column {
                 }
               }
 
-              // Line 2: protocol + latency
+              // Line 2: protocol + clickable per-node latency test badge
               Item {
                 width: parent.width
-                height: protoTxt.implicitHeight
+                height: Math.max(protoTxt.implicitHeight, latencyPill.implicitHeight)
 
                 Text {
                   id: protoTxt
                   anchors.left: parent.left
+                  anchors.verticalCenter: parent.verticalCenter
                   textFormat: Text.PlainText
                   text: modelData.proto
                   color: root.dim
@@ -506,17 +600,53 @@ Column {
                   font.pixelSize: Style.font.caption
                 }
 
-                Text {
+                BorderSurface {
+                  id: latencyPill
                   anchors.right: parent.right
-                  textFormat: Text.PlainText
-                  text: cell.isNodeTesting
-                    ? "…"
-                    : (modelData.delay !== null
-                        ? (modelData.delay > 0 ? (modelData.delay + " ms") : "timeout")
-                        : "—")
-                  color: cell.isNodeTesting ? root.accent : root.latencyColor(modelData.delay)
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.caption
+                  anchors.verticalCenter: parent.verticalCenter
+                  implicitWidth: latencyTxt.implicitWidth + Style.space(8)
+                  implicitHeight: latencyTxt.implicitHeight + Style.space(2)
+                  radius: Style.space(4)
+                  color: latencyMouse.containsMouse
+                    ? Style.hoverFillFor(root.accent, root.accent)
+                    : "transparent"
+                  borderSpec: latencyMouse.containsMouse
+                    ? Border.flat(root.accent, 1)
+                    : Border.none()
+
+                  Text {
+                    id: latencyTxt
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: cell.isNodeTesting
+                      ? "…"
+                      : (modelData.delay !== null
+                          ? (modelData.delay > 0 ? (modelData.delay + " ms") : "timeout")
+                          : "󱐋")
+                    color: (cell.isNodeTesting || latencyMouse.containsMouse)
+                      ? root.accent
+                      : root.latencyColor(modelData.delay)
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                  }
+
+                  MouseArea {
+                    id: latencyMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: function(ev) {
+                      ev.accepted = true
+                      service.testNode(modelData.raw)
+                    }
+                  }
+
+                  PanelToolTip {
+                    visible: latencyMouse.containsMouse
+                    text: "Click to test this node"
+                    fontFamily: root.fontFamily
+                  }
                 }
               }
             }

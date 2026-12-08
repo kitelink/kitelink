@@ -107,6 +107,19 @@ public enum ProxyMode: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// Whether interactive shells receive proxy environment variables via `proxy.env`.
+public enum TerminalProxyMode: String, Codable, CaseIterable, Sendable {
+    case off, follow, on
+
+    public var title: String {
+        switch self {
+        case .off: return "Off"
+        case .follow: return "Follow System"
+        case .on: return "Always On"
+        }
+    }
+}
+
 /// Settings the app owns; written into every runtime config over whatever the profile says.
 public struct CoreSettings: Codable, Equatable, Sendable {
     public var mixedPort: Int = 7890
@@ -144,7 +157,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var core = CoreSettings()
     public var activeProfileID: String?
     public var systemProxy: Bool = false
+    public var terminalProxyMode: TerminalProxyMode = .off
+    public var terminalExportAllProxy: Bool = false
     public var bypass: String = "127.0.0.1,localhost,*.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,<local>"
+    public var terminalBypass: String = ""
     public var launchAtLogin: Bool = false
     public var showInDock: Bool = true
     public var startProxyOnLaunch: Bool = true
@@ -172,7 +188,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         core = try c.decodeIfPresent(CoreSettings.self, forKey: .core) ?? d.core
         activeProfileID = try c.decodeIfPresent(String.self, forKey: .activeProfileID)
         systemProxy = try c.decodeIfPresent(Bool.self, forKey: .systemProxy) ?? d.systemProxy
+        terminalProxyMode = try c.decodeIfPresent(TerminalProxyMode.self, forKey: .terminalProxyMode) ?? d.terminalProxyMode
+        terminalExportAllProxy = try c.decodeIfPresent(Bool.self, forKey: .terminalExportAllProxy) ?? d.terminalExportAllProxy
         bypass = try c.decodeIfPresent(String.self, forKey: .bypass) ?? d.bypass
+        terminalBypass = try c.decodeIfPresent(String.self, forKey: .terminalBypass) ?? d.terminalBypass
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
         showInDock = try c.decodeIfPresent(Bool.self, forKey: .showInDock) ?? d.showInDock
         startProxyOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .startProxyOnLaunch) ?? d.startProxyOnLaunch

@@ -41,6 +41,23 @@ struct ProxySettings: View {
                 TextField("Controller port", text: $controller).onSubmit(applyPorts)
                 HStack { Spacer(); Button("Apply", action: applyPorts).disabled(port == String(m.settings.core.mixedPort) && controller == String(m.settings.core.controllerPort)) }
             }
+            Section("Terminal proxy") {
+                Picker("Mode", selection: $m.settings.terminalProxyMode) {
+                    ForEach(TerminalProxyMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Toggle("Export ALL_PROXY (socks5h)", isOn: $m.settings.terminalExportAllProxy)
+                    .help("Keep off unless a CLI tool requires SOCKS5; avoids breaking npm, pip, and curl")
+                TextField("Extra bypass hosts", text: $m.settings.terminalBypass, prompt: Text("registry.npmjs.org,registry.npmmirror.com"))
+                    .help("Added to NO_PROXY in terminals without affecting browsers")
+                HStack {
+                    Text("Shell commands: kp on|off|auto|status · noproxy · withproxy")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Copy Shell Setup") { m.copyShellSetup() }
+                }
+            }
             Section("System proxy bypass") {
                 TextEditor(text: $m.settings.bypass).font(.system(size: 12, design: .monospaced)).frame(height: 80)
                 Text("Hosts and networks that skip the proxy, comma separated. Applied the next time System Proxy is switched on.").font(.caption).foregroundStyle(.secondary)

@@ -64,4 +64,42 @@ final class KiteKitTests: XCTestCase {
         XCTAssertThrowsError(try Subscription.validate("dm1lc3M6Ly9hYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ejEyMzQ1Njc4OTA="))
         XCTAssertNoThrow(try Subscription.validate("proxies:\n  - {name: a}"))
     }
+
+    func testTerminalProxyLogic() throws {
+        XCTAssertFalse(TerminalProxy.shouldEnable(mode: .off, systemProxy: true, coreRunning: true))
+        XCTAssertTrue(TerminalProxy.shouldEnable(mode: .follow, systemProxy: true, coreRunning: true))
+        XCTAssertFalse(TerminalProxy.shouldEnable(mode: .follow, systemProxy: false, coreRunning: true))
+        XCTAssertFalse(TerminalProxy.shouldEnable(mode: .follow, systemProxy: true, coreRunning: false))
+        XCTAssertTrue(TerminalProxy.shouldEnable(mode: .on, systemProxy: false, coreRunning: true))
+        XCTAssertFalse(TerminalProxy.shouldEnable(mode: .on, systemProxy: true, coreRunning: false))
+
+        let merged = TerminalProxy.mergedBypass(
+            systemBypass: "127.0.0.1,localhost,<local>,bad\"host",
+            terminalBypass: "registry.npmjs.org,localhost"
+        )
+        XCTAssertEqual(merged, "127.0.0.1,localhost,registry.npmjs.org,::1")
+
+        let envOnNoAll = TerminalProxy.renderProxyEnv(
+            enabled: true, port: 7890, bypass: "127.0.0.1", terminalBypass: "registry.npmjs.org",
+            exportAllProxy: false, mode: .follow
+        )
+        XCTAssertTrue(envOnNoAll.contains("export http_proxy=\"http://127.0.0.1:7890\""))
+        XCTAssertTrue(envOnNoAll.contains("unset all_proxy ALL_PROXY"))
+        XCTAssertTrue(envOnNoAll.contains("registry.npmjs.org"))
+
+        let envOnAll = TerminalProxy.renderProxyEnv(
+            enabled: true, port: 7890, bypass: "127.0.0.1",
+            exportAllProxy: true, mode: .on
+        )
+        XCTAssertTrue(envOnAll.contains("export all_proxy=\"socks5h://127.0.0.1:7890\""))
+
+        let envOff = TerminalProxy.renderProxyEnv(enabled: false, port: 7890, bypass: "127.0.0.1", mode: .off)
+        XCTAssertTrue(envOff.contains("unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY"))
+
+        let legacyJSON = #"{"systemProxy": true}"#.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: legacyJSON)
+        XCTAssertEqual(decoded.terminalProxyMode, .off)
+        XCTAssertFalse(decoded.terminalExportAllProxy)
+        XCTAssertEqual(decoded.terminalBypass, "")
+    }
 }

@@ -22,6 +22,9 @@ QtObject {
     autoUpdateProfiles: true,
     bypass: "127.0.0.1,localhost,*.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,<local>",
     systemProxy: false,
+    terminalProxyMode: "off",
+    terminalExportAllProxy: false,
+    terminalBypass: "",
     subscriptionUserAgent: "",
     core: {
       mixedPort: 7890,
@@ -45,7 +48,9 @@ QtObject {
   property string controllerSecret: ""
   property int mixedPort: 7890
   property bool systemProxy: false
+  property bool terminalProxyActual: false
   property string shellExport: ""
+  property string shellHookFile: ""
   property string dataDir: ""
   property string logFile: ""
   property bool hasGlobalOverride: false
@@ -78,6 +83,12 @@ QtObject {
   readonly property string ctlBin: home + "/.local/bin/kitelink-ctl"
   readonly property bool coreRunning: coreState === "running"
   readonly property string mode: (appSettings && appSettings.core && appSettings.core.mode) ? String(appSettings.core.mode) : "rule"
+  readonly property string terminalProxyMode: (appSettings && appSettings.terminalProxyMode) ? String(appSettings.terminalProxyMode) : "off"
+  readonly property string terminalProxyLabel: {
+    if (terminalProxyMode === "on") return "On"
+    if (terminalProxyMode === "follow") return "Follow"
+    return "Off"
+  }
 
   readonly property var activeProfile: {
     var aid = appSettings ? appSettings.activeProfileID : ""
@@ -115,6 +126,7 @@ QtObject {
       lines.push("KiteLink · " + profName)
       lines.push(statusLine + " · " + mode.charAt(0).toUpperCase() + mode.slice(1))
       lines.push("System Proxy: " + (systemProxy ? "On" : "Off") + " (:" + mixedPort + ")")
+      lines.push("Terminal: " + (terminalProxyActual ? "On" : "Off") + " (" + terminalProxyMode + ")")
       if (downRate > 0 || upRate > 0) {
         lines.push("↓ " + NodeName.formatRate(downRate) + "  ↑ " + NodeName.formatRate(upRate))
       }
@@ -352,7 +364,9 @@ QtObject {
       controllerSecret = c.secret || ""
       mixedPort = c.mixedPort || 7890
       systemProxy = !!(data.settings && data.settings.systemProxy)
+      terminalProxyActual = !!data.terminalProxyActual
       shellExport = data.shellExport || ""
+      shellHookFile = data.shellHookFile || ""
       dataDir = data.dataDir || ""
       logFile = data.logFile || ""
       hasGlobalOverride = !!data.hasGlobalOverride
@@ -397,6 +411,29 @@ QtObject {
 
   function toggleSystemProxy() {
     setSystemProxy(!systemProxy)
+  }
+
+  function setTerminalProxyMode(newMode) {
+    if (!newMode || newMode === terminalProxyMode) return
+    var next = JSON.parse(JSON.stringify(appSettings))
+    next.terminalProxyMode = newMode
+    appSettings = next
+    runCtl(["terminal-proxy", newMode], function(ok, data, err) {
+      if (!ok) {
+        showNotice(err || "Failed to change terminal proxy mode", true)
+      } else {
+        var label = newMode === "on" ? "Always On" : (newMode === "follow" ? "Follow System" : "Off")
+        showNotice("New terminals default proxy: " + label, false)
+      }
+      refreshState(false)
+    })
+  }
+
+  function cycleTerminalProxyMode() {
+    var order = ["off", "follow", "on"]
+    var idx = order.indexOf(terminalProxyMode)
+    var next = order[(idx + 1) % order.length]
+    setTerminalProxyMode(next)
   }
 
   function selectNode(groupName, nodeName) {

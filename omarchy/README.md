@@ -27,4 +27,8 @@ sudo ~/.local/bin/kitelink-setup-browser-proxy   # one-time: enables live Chromi
   - `omarchy-shell kitelink toggleProxy`
   - `omarchy-shell kitelink setMode rule|global|direct`
   - `omarchy-shell kitelink status`
-- **Terminal proxy**: Interactive `bash` shells automatically follow the System Proxy toggle via `~/.local/share/kitelink/proxy.env` (wired by `install.sh`). You can also click `:7890` in the panel footer to copy the export command, or run `eval "$(kitelink-ctl env)"`.
+- **Terminal proxy**: Decoupled from System Proxy via `terminalProxyMode` (`off` default · `follow` · `on`) in Settings, shared with KiteLink macOS. `install.sh` wires `~/.local/share/kitelink/shell-hook.sh` into `~/.bashrc` / `~/.zshrc` for zero-fork prompt sync and provides:
+  - Per-shell override: `kp on` / `kp off` / `kp auto` / `kp status` (or `kitelink-proxy`)
+  - Per-command escape hatches: `noproxy <cmd>` (direct) and `withproxy <cmd>` (proxied)
+  - CLI controls: `kitelink-ctl terminal-proxy off|follow|on|status`, `kitelink-ctl run --direct|--proxy -- <cmd>`, `kitelink-ctl shell-init bash|zsh|fish`
+  - Optional `terminalExportAllProxy` (defaults off to avoid breaking `npm`/`pip`/`curl`; uses `socks5h://` when enabled) and `terminalBypass` (extra `NO_PROXY` hosts for terminals only).

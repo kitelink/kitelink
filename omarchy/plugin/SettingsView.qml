@@ -21,11 +21,13 @@ Column {
   property string latencyUrlText: ""
   property string latencyTimeoutText: "5000"
   property string bypassText: ""
+  property string terminalBypassText: ""
   property string uaText: ""
 
   readonly property bool inputFocused:
     mixedField.activeFocus || ctrlField.activeFocus || latencyUrlField.activeFocus ||
-    latencyTimeoutField.activeFocus || bypassField.activeFocus || uaField.activeFocus
+    latencyTimeoutField.activeFocus || bypassField.activeFocus ||
+    terminalBypassField.activeFocus || uaField.activeFocus
 
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property color accent: Commons.Color.accent
@@ -38,6 +40,7 @@ Column {
     latencyUrlText = String(c.latencyURL || "https://www.gstatic.com/generate_204")
     latencyTimeoutText = String(c.latencyTimeoutMs || 5000)
     bypassText = String(s.bypass || "")
+    terminalBypassText = String(s.terminalBypass || "")
     uaText = String(s.subscriptionUserAgent || "")
   }
 
@@ -301,6 +304,61 @@ Column {
 
       PanelSeparator { foreground: root.foreground }
 
+      // ---------- Terminal Proxy ----------
+      PanelSectionHeader {
+        text: "Terminal"
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+      }
+
+      ButtonGroup {
+        focusable: false
+        foreground: root.foreground
+        accent: root.accent
+        fontFamily: root.fontFamily
+        fontSize: Style.font.caption
+        value: (service.appSettings && service.appSettings.terminalProxyMode) || "off"
+        options: [
+          { value: "off", label: "Off", tooltip: "Keep terminals direct by default" },
+          { value: "follow", label: "Follow System", tooltip: "Match the System Proxy switch" },
+          { value: "on", label: "Always On", tooltip: "Proxy terminals whenever Core is running" }
+        ]
+        onChanged: function(v) { service.setTerminalProxyMode(v) }
+      }
+
+      Text {
+        width: parent.width
+        textFormat: Text.PlainText
+        text: "Per-shell override: kp on|off|auto|status · Per-command: noproxy / withproxy"
+        color: root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        wrapMode: Text.WordWrap
+      }
+
+      Toggle {
+        width: parent.width
+        label: "Export ALL_PROXY (socks5h)"
+        description: "Off avoids breaking npm, pip, and curl"
+        checked: !!(service.appSettings && service.appSettings.terminalExportAllProxy)
+        foreground: root.foreground
+        accent: root.accent
+        fontFamily: root.fontFamily
+        titleSize: Style.font.bodySmall
+        onClicked: service.updateSettings({ terminalExportAllProxy: !checked })
+      }
+
+      TextField {
+        id: terminalBypassField
+        width: parent.width
+        verticalPadding: Style.space(4)
+        placeholderText: "Extra terminal bypass hosts (e.g. registry.npmjs.org)"
+        text: root.terminalBypassText
+        onTextChanged: root.terminalBypassText = text
+      }
+
+      PanelSeparator { foreground: root.foreground }
+
       // ---------- Latency, Bypass & User-Agent ----------
       PanelSectionHeader {
         text: "Proxy & Subscriptions"
@@ -371,6 +429,7 @@ Column {
             var ms = parseInt(root.latencyTimeoutText, 10)
             service.updateSettings({
               bypass: root.bypassText.trim(),
+              terminalBypass: root.terminalBypassText.trim(),
               subscriptionUserAgent: root.uaText.trim(),
               core: {
                 latencyURL: root.latencyUrlText.trim() || "https://www.gstatic.com/generate_204",

@@ -28,6 +28,8 @@ public struct Store: Sendable {
     public var runtimeConfig: URL { coreDirectory.appendingPathComponent("config.yaml") }
     public var logsDirectory: URL { root.appendingPathComponent("logs", isDirectory: true) }
     public var coreLog: URL { logsDirectory.appendingPathComponent("core.log") }
+    public var proxyEnvFile: URL { root.appendingPathComponent("proxy.env") }
+    public var shellHookFile: URL { root.appendingPathComponent("shell-hook.sh") }
     public func profileFile(_ id: String) -> URL { root.appendingPathComponent("profiles/\(id).yaml") }
     public func overrideFile(_ id: String?) -> URL { root.appendingPathComponent("overrides/\(id ?? "global").yaml") }
 

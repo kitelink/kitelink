@@ -44,10 +44,11 @@ cp -R "$HERE/plugin/." "$PLUGIN_DIR/"
 if command -v omarchy >/dev/null 2>&1; then
   echo "==> Validating Omarchy plugin"
   omarchy plugin validate "$PLUGIN_DIR"
-  echo "==> Rescanning and enabling Omarchy plugin"
+  echo "==> Rescanning, enabling, and reloading Omarchy plugin"
   omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
   sleep 0.5
   omarchy plugin enable kitelink || true
+  omarchy-shell shell reloadPlugins >/dev/null 2>&1 || true
 fi
 
 echo "==> Reloading systemd user daemon"
@@ -64,20 +65,39 @@ fi
 
 systemctl --user enable kitelink-core.service >/dev/null 2>&1 || true
 
-# Wire interactive bash shells to follow KiteLink's System Proxy switch automatically
-if [[ -f "$HOME/.bashrc" ]] && ! grep -q "__kitelink_sync_proxy" "$HOME/.bashrc"; then
-  cat >> "$HOME/.bashrc" <<'EOF'
+# Generate shell-hook.sh and reconcile proxy.env with current settings
+"$BIN_DIR/kitelink-ctl" shell-init bash >/dev/null 2>&1 || true
 
-# KiteLink automatic terminal proxy sync (follows KiteLink System Proxy switch)
-__kitelink_sync_proxy() {
-  [[ -r "$HOME/.local/share/kitelink/proxy.env" ]] && source "$HOME/.local/share/kitelink/proxy.env"
-}
-__kitelink_sync_proxy
-case ";${PROMPT_COMMAND:-};" in
-  *";__kitelink_sync_proxy;"*) ;;
-  *) PROMPT_COMMAND="__kitelink_sync_proxy${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
-esac
+# Wire interactive bash/zsh shells to KiteLink's shell hook (kp, noproxy, withproxy)
+wire_shell_rc() {
+  local rc_file="$1"
+  [[ -f "$rc_file" ]] || return 0
+  # Migrate legacy inline __kitelink_sync_proxy snippet if present
+  if grep -q "# KiteLink automatic terminal proxy sync" "$rc_file"; then
+    python3 - "$rc_file" <<'PYEOF'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+pattern = re.compile(
+    r"\n?# KiteLink automatic terminal proxy sync[^\n]*\n"
+    r"__kitelink_sync_proxy\(\) \{.*?\n"
+    r"esac\n?",
+    re.DOTALL,
+)
+cleaned = pattern.sub("\n", text)
+p.write_text(cleaned.rstrip() + "\n", encoding="utf-8")
+PYEOF
+  fi
+  if ! grep -q "kitelink/shell-hook.sh" "$rc_file"; then
+    cat >> "$rc_file" <<'EOF'
+
+# KiteLink terminal proxy integration (kp on|off|auto|status, noproxy, withproxy)
+[[ -r "$HOME/.local/share/kitelink/shell-hook.sh" ]] && source "$HOME/.local/share/kitelink/shell-hook.sh"
 EOF
-fi
+  fi
+}
+
+wire_shell_rc "$HOME/.bashrc"
+wire_shell_rc "$HOME/.zshrc"
 
 echo "==> Done! Start core with: $BIN_DIR/kitelink-ctl core start"

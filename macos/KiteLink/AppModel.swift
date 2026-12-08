@@ -23,7 +23,20 @@ final class AppModel: ObservableObject {
 
     /// KITELINK_HOME points the app at another data folder (development and tests).
     let store = Store(root: ProcessInfo.processInfo.environment["KITELINK_HOME"].map { URL(fileURLWithPath: $0, isDirectory: true) })
-    @Published var settings: AppSettings { didSet { store.save(settings) } }
+    @Published var settings: AppSettings {
+        didSet {
+            store.save(settings)
+            if oldValue.terminalProxyMode != settings.terminalProxyMode
+                || oldValue.terminalExportAllProxy != settings.terminalExportAllProxy
+                || oldValue.terminalBypass != settings.terminalBypass
+                || oldValue.bypass != settings.bypass
+                || oldValue.systemProxy != settings.systemProxy
+                || oldValue.core.mixedPort != settings.core.mixedPort
+            {
+                reconcileTerminalProxy()
+            }
+        }
+    }
     @Published var profiles: [Profile] { didSet { store.save(profiles) } }
     @Published var coreState: CoreState = .stopped
     @Published var proxies: [String: ProxyInfo] = [:]
@@ -84,6 +97,7 @@ final class AppModel: ObservableObject {
         if FileManager.default.fileExists(atPath: proxyBackup.path) { proxyAppliedPort = settings.core.mixedPort }
         if activeProfile != nil, settings.startProxyOnLaunch { await start() }
         await reconcileSystemProxy()
+        reconcileTerminalProxy()
         updateTimer = Timer.scheduledTimer(withTimeInterval: 15 * 60, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.autoUpdateTick() }
         }
@@ -101,6 +115,7 @@ final class AppModel: ObservableObject {
         if proxyAppliedPort != nil || FileManager.default.fileExists(atPath: proxyBackup.path) {
             SystemProxy.disableNow(backup: proxyBackup, port: proxyAppliedPort ?? settings.core.mixedPort)
         }
+        reconcileTerminalProxy(coreRunning: false)
         core.stop()
     }
 
@@ -119,6 +134,7 @@ final class AppModel: ObservableObject {
     /// The only place the system proxy is changed while running: moves the Mac to what the switch and the core's
     /// state ask for, one change at a time, however many times the switch moved in between.
     func reconcileSystemProxy() async {
+        reconcileTerminalProxy()
         guard !proxyReconciling else { return }
         proxyReconciling = true
         defer { proxyReconciling = false }
@@ -131,6 +147,12 @@ final class AppModel: ObservableObject {
             }
             proxyAppliedPort = want
         }
+        reconcileTerminalProxy()
+    }
+
+    func reconcileTerminalProxy(coreRunning: Bool? = nil) {
+        let running = coreRunning ?? (coreState.isRunning && !listenerFailed)
+        TerminalProxy.sync(store: store, settings: settings, coreRunning: running)
     }
 
     /// Geo databases ship in the bundle; the core wants them next to its config.
@@ -515,14 +537,25 @@ final class AppModel: ObservableObject {
 
     /// What a terminal needs to use the proxy.
     var shellExport: String {
-        let p = settings.core.mixedPort
-        return "export https_proxy=http://127.0.0.1:\(p) http_proxy=http://127.0.0.1:\(p) all_proxy=socks5://127.0.0.1:\(p)"
+        TerminalProxy.renderShellExport(port: settings.core.mixedPort, exportAllProxy: settings.terminalExportAllProxy)
     }
 
     func copyShellExport() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(shellExport, forType: .string)
         notify("Copied the shell proxy command.", error: false)
+    }
+
+    /// One-line snippet to add to ~/.zshrc or ~/.bashrc for automatic sync + kp/noproxy/withproxy.
+    var shellSetupCommand: String {
+        TerminalProxy.shellSetupCommand(shellHookPath: store.shellHookFile.path)
+    }
+
+    func copyShellSetup() {
+        reconcileTerminalProxy()
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(shellSetupCommand, forType: .string)
+        notify("Copied shell setup line. Add it to ~/.zshrc or ~/.bashrc.", error: false)
     }
 
     func notify(_ text: String, error: Bool) {
