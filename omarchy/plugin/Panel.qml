@@ -83,7 +83,6 @@ Panel {
           color: root.barIconColor
           badgeColor: root.urgent
           active: kite.coreRunning && kite.systemProxy
-          opticalShiftY: 4.5
           crossed: false
           warning: kite.coreState === "failed"
         }
@@ -123,6 +122,7 @@ Panel {
       )
 
       onCloseRequested: {
+        if (root.activeView === "nodes" && nodesView.dismissOverlays()) return
         if (root.activeView !== "nodes") root.activeView = "nodes"
         else root.close()
       }
@@ -153,6 +153,8 @@ Panel {
         else if (t === "3") kite.setMode("direct")
         else if (t === "t" && kite.currentGroup) kite.testGroup(kite.currentGroup.name)
         else if (t === "r") kite.refreshState(true)
+        else if (t === "/") nodesView.openFilter()
+        else if (t === "g") nodesView.toggleGroups()
         else if (t === "p") root.activeView = "profiles"
         else if (t === "c") root.activeView = "console"
       }
@@ -192,7 +194,21 @@ Panel {
 
           trailingControl: Component {
             Row {
-              spacing: Style.space(6)
+              spacing: Style.space(5)
+
+              PanelActionButton {
+                anchors.verticalCenter: parent.verticalCenter
+                iconText: "󰘬"
+                bordered: true
+                hasCursor: root.activeView === "profiles"
+                foreground: root.activeView === "profiles" ? root.accent : root.foreground
+                hoverColor: root.accent
+                fontFamily: root.fontFamily
+                tooltipText: kite.activeProfile
+                  ? ("Profiles · " + String(kite.activeProfile.name || "").replace(/</g, "&lt;"))
+                  : "Profiles & Subscriptions"
+                onClicked: root.activeView = (root.activeView === "profiles" ? "nodes" : "profiles")
+              }
 
               PanelActionButton {
                 anchors.verticalCenter: parent.verticalCenter
@@ -373,6 +389,25 @@ Panel {
               anchors.right: parent.right
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(6)
+
+              Button {
+                id: termBtn
+                text: kite.terminalProxyLabel
+                iconText: "󰞷"
+                bordered: true
+                selected: kite.terminalProxyActual
+                foreground: kite.terminalProxyActual ? root.accent : root.dim
+                accent: root.accent
+                fontFamily: root.fontFamily
+                fontSize: Style.font.caption
+                iconSize: Style.font.caption
+                verticalPadding: Style.space(2)
+                horizontalPadding: Style.space(6)
+                tooltipText: "New terminals default proxy: " + kite.terminalProxyLabel
+                  + (kite.terminalProxyActual ? " (Active)" : " (Direct)")
+                  + " — click to cycle Off / Follow / On"
+                onClicked: kite.cycleTerminalProxyMode()
+              }
 
               Button {
                 id: portBtn

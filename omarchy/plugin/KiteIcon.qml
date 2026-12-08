@@ -20,29 +20,22 @@ Item {
   property bool colorful: false
   property bool crossed: false
   property bool warning: false
-  // Positive values add top optical headroom (in 0..24 units) so BarIconContent's
-  // tight-bounds centering places the heavier upper sail lower in the bar slot.
-  property real opticalShiftY: 0
 
   width: iconSize
   height: iconSize
   implicitWidth: iconSize
   implicitHeight: iconSize
 
-  // Normalized 0..24 vector space scaled cleanly to iconSize
+  // Canonical optically-centered 0..24 vector space scaled cleanly to iconSize
   Item {
     anchors.centerIn: parent
     width: 24
     height: 24
-    scale: (root.iconSize * 0.94) / 24.0
+    scale: root.iconSize / 24.0
 
-    // Transparent optical headroom anchor recognised by Omarchy's IconContentBounds
+    // Transparent canonical 0..24 viewBox anchor so IconContentBounds preserves built-in optical centering
     Rectangle {
-      visible: root.opticalShiftY > 0
-      x: 11
-      y: -root.opticalShiftY
-      width: 2
-      height: root.opticalShiftY
+      anchors.fill: parent
       color: "transparent"
     }
 
@@ -60,14 +53,14 @@ Item {
         fillColor: root.colorful ? "transparent" : root.color
         fillGradient: root.colorful ? brandGradient : null
 
-        startX: 21.65; startY: 0.05
-        PathCubic { control1X: 15.05; control1Y: 0.65; control2X: 8.55; control2Y: 3.10; x: 3.15; y: 7.35 }
-        PathCubic { control1X: 7.60; control1Y: 7.50; control2X: 10.46; control2Y: 9.10; x: 10.46; y: 11.10 }
-        PathCubic { control1X: 10.46; control1Y: 13.00; control2X: 5.20; control2Y: 15.60; x: 0.82; y: 20.10 }
-        PathCubic { control1X: 3.80; control1Y: 18.00; control2X: 6.20; control2Y: 17.10; x: 7.55; y: 17.75 }
-        PathCubic { control1X: 8.20; control1Y: 18.10; control2X: 7.20; control2Y: 21.00; x: 5.64; y: 23.90 }
-        PathCubic { control1X: 8.25; control1Y: 21.80; control2X: 9.35; control2Y: 19.60; x: 10.05; y: 17.00 }
-        PathCubic { control1X: 11.55; control1Y: 12.10; control2X: 15.65; control2Y: 6.00; x: 21.65; y: 0.05 }
+        startX: 18.44; startY: 3.95
+        PathCubic { control1X: 13.03; control1Y: 4.44; control2X: 7.70; control2Y: 6.45; x: 3.27; y: 9.94 }
+        PathCubic { control1X: 6.92; control1Y: 10.06; control2X: 9.27; control2Y: 11.37; x: 9.27; y: 13.01 }
+        PathCubic { control1X: 9.27; control1Y: 14.57; control2X: 4.95; control2Y: 16.70; x: 1.36; y: 20.39 }
+        PathCubic { control1X: 3.81; control1Y: 18.67; control2X: 5.77; control2Y: 17.93; x: 6.88; y: 18.46 }
+        PathCubic { control1X: 7.41; control1Y: 18.75; control2X: 6.59; control2Y: 21.13; x: 5.31; y: 23.51 }
+        PathCubic { control1X: 7.46; control1Y: 21.79; control2X: 8.36; control2Y: 19.98; x: 8.93; y: 17.85 }
+        PathCubic { control1X: 10.16; control1Y: 13.83; control2X: 13.52; control2Y: 8.83; x: 18.44; y: 3.95 }
       }
 
       // Piece 1: Lower-right wing separated by crisp curved spine gap
@@ -77,10 +70,10 @@ Item {
         fillColor: root.colorful ? "transparent" : root.color
         fillGradient: root.colorful ? brandGradient : null
 
-        startX: 22.25; startY: 0.35
-        PathQuad { controlX: 22.92; controlY: 7.00; x: 23.18; y: 13.85 }
-        PathCubic { control1X: 18.60; control1Y: 11.90; control2X: 14.30; control2Y: 13.80; x: 10.65; y: 18.45 }
-        PathCubic { control1X: 13.45; control1Y: 12.75; control2X: 17.55; control2Y: 6.45; x: 22.25; y: 0.35 }
+        startX: 18.93; startY: 4.20
+        PathQuad { controlX: 19.48; controlY: 9.65; x: 19.70; y: 15.27 }
+        PathCubic { control1X: 15.94; control1Y: 13.67; control2X: 12.42; control2Y: 15.23; x: 9.42; y: 19.04 }
+        PathCubic { control1X: 11.72; control1Y: 14.37; control2X: 15.08; control2Y: 9.20; x: 18.93; y: 4.20 }
       }
 
       LinearGradient {
@@ -90,8 +83,8 @@ Item {
           var bg = Commons.Color.popups.background
           return (bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114) < 0.5
         }
-        x1: 2.0; y1: 23.0
-        x2: 22.0; y2: 1.0
+        x1: 2.33; y1: 22.77
+        x2: 18.73; y2: 4.73
         GradientStop { position: 0.00; color: brandGradient.isDarkSurface ? "#2CE4FF" : "#00B8FF" }
         GradientStop { position: 0.33; color: brandGradient.isDarkSurface ? "#7E5CFF" : "#6A42FF" }
         GradientStop { position: 0.69; color: brandGradient.isDarkSurface ? "#FF5CA8" : "#EE3F98" }
@@ -109,30 +102,30 @@ Item {
       ShapePath {
         fillColor: "transparent"
         strokeColor: root.color
-        strokeWidth: 1.55
+        strokeWidth: 1.27
         joinStyle: ShapePath.RoundJoin
         capStyle: ShapePath.RoundCap
 
-        startX: 21.75; startY: 0.85
-        PathCubic { control1X: 15.20; control1Y: 1.35; control2X: 8.75; control2Y: 3.60; x: 3.45; y: 7.50 }
-        PathCubic { control1X: 7.70; control1Y: 7.70; control2X: 10.35; control2Y: 9.20; x: 10.35; y: 11.10 }
-        PathCubic { control1X: 10.35; control1Y: 12.95; control2X: 5.35; control2Y: 15.45; x: 1.35; y: 19.65 }
-        PathCubic { control1X: 4.00; control1Y: 17.90; control2X: 6.20; control2Y: 17.10; x: 7.45; y: 17.75 }
-        PathCubic { control1X: 8.05; control1Y: 18.10; control2X: 7.15; control2Y: 20.75; x: 5.85; y: 23.15 }
-        PathCubic { control1X: 8.30; control1Y: 21.20; control2X: 9.55; control2Y: 19.25; x: 10.65; y: 17.50 }
-        PathCubic { control1X: 14.35; control1Y: 13.55; control2X: 18.65; control2Y: 11.85; x: 22.95; y: 13.65 }
-        PathQuad { controlX: 22.75; controlY: 7.25; x: 21.75; y: 0.85 }
+        startX: 18.52; startY: 4.61
+        PathCubic { control1X: 13.15; control1Y: 5.02; control2X: 7.87; control2Y: 6.86; x: 3.52; y: 10.06 }
+        PathCubic { control1X: 7.00; control1Y: 10.22; control2X: 9.18; control2Y: 11.45; x: 9.18; y: 13.01 }
+        PathCubic { control1X: 9.18; control1Y: 14.53; control2X: 5.08; control2Y: 16.58; x: 1.80; y: 20.02 }
+        PathCubic { control1X: 3.97; control1Y: 18.59; control2X: 5.77; control2Y: 17.93; x: 6.80; y: 18.46 }
+        PathCubic { control1X: 7.29; control1Y: 18.75; control2X: 6.55; control2Y: 20.93; x: 5.49; y: 22.89 }
+        PathCubic { control1X: 7.50; control1Y: 21.29; control2X: 8.52; control2Y: 19.70; x: 9.42; y: 18.26 }
+        PathCubic { control1X: 12.46; control1Y: 15.02; control2X: 15.98; control2Y: 13.63; x: 19.51; y: 15.10 }
+        PathQuad { controlX: 19.34; controlY: 9.86; x: 18.52; y: 4.61 }
       }
 
       ShapePath {
         fillColor: "transparent"
         strokeColor: root.color
-        strokeWidth: 1.45
+        strokeWidth: 1.19
         joinStyle: ShapePath.RoundJoin
         capStyle: ShapePath.RoundCap
 
-        startX: 21.75; startY: 0.85
-        PathCubic { control1X: 16.45; control1Y: 6.30; control2X: 12.65; control2Y: 12.25; x: 10.65; y: 17.50 }
+        startX: 18.52; startY: 4.61
+        PathCubic { control1X: 14.18; control1Y: 9.08; control2X: 11.06; control2Y: 13.96; x: 9.42; y: 18.26 }
       }
     }
   }

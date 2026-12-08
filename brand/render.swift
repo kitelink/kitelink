@@ -60,28 +60,29 @@ let schemeDark = BrandScheme(
     ]
 )
 
-// ------------------------------------------------------------------------------------------- geometry (0..24 space)
+// ------------------------------------------------------------------------------------------- geometry (optically centered 0..24 space)
+// Mass centroid baked at ~(12.40, 11.25) inside [0, 24] so every platform renders cleanly centered with zero manual nudges.
 enum Kite {
     static var leftWingPath: CGPath {
         let p = CGMutablePath()
-        p.move(to: CGPoint(x: 21.65, y: 0.05))
-        p.addCurve(to: CGPoint(x: 3.15, y: 7.35), control1: CGPoint(x: 15.05, y: 0.65), control2: CGPoint(x: 8.55, y: 3.10))
-        p.addCurve(to: CGPoint(x: 10.46, y: 11.10), control1: CGPoint(x: 7.60, y: 7.50), control2: CGPoint(x: 10.46, y: 9.10))
-        p.addCurve(to: CGPoint(x: 0.82, y: 20.10), control1: CGPoint(x: 10.46, y: 13.00), control2: CGPoint(x: 5.20, y: 15.60))
-        p.addCurve(to: CGPoint(x: 7.55, y: 17.75), control1: CGPoint(x: 3.80, y: 18.00), control2: CGPoint(x: 6.20, y: 17.10))
-        p.addCurve(to: CGPoint(x: 5.64, y: 23.90), control1: CGPoint(x: 8.20, y: 18.10), control2: CGPoint(x: 7.20, y: 21.00))
-        p.addCurve(to: CGPoint(x: 10.05, y: 17.00), control1: CGPoint(x: 8.25, y: 21.80), control2: CGPoint(x: 9.35, y: 19.60))
-        p.addCurve(to: CGPoint(x: 21.65, y: 0.05), control1: CGPoint(x: 11.55, y: 12.10), control2: CGPoint(x: 15.65, y: 6.00))
+        p.move(to: CGPoint(x: 18.44, y: 3.95))
+        p.addCurve(to: CGPoint(x: 3.27, y: 9.94), control1: CGPoint(x: 13.03, y: 4.44), control2: CGPoint(x: 7.70, y: 6.45))
+        p.addCurve(to: CGPoint(x: 9.27, y: 13.01), control1: CGPoint(x: 6.92, y: 10.06), control2: CGPoint(x: 9.27, y: 11.37))
+        p.addCurve(to: CGPoint(x: 1.36, y: 20.39), control1: CGPoint(x: 9.27, y: 14.57), control2: CGPoint(x: 4.95, y: 16.70))
+        p.addCurve(to: CGPoint(x: 6.88, y: 18.46), control1: CGPoint(x: 3.81, y: 18.67), control2: CGPoint(x: 5.77, y: 17.93))
+        p.addCurve(to: CGPoint(x: 5.31, y: 23.51), control1: CGPoint(x: 7.41, y: 18.75), control2: CGPoint(x: 6.59, y: 21.13))
+        p.addCurve(to: CGPoint(x: 8.93, y: 17.85), control1: CGPoint(x: 7.46, y: 21.79), control2: CGPoint(x: 8.36, y: 19.98))
+        p.addCurve(to: CGPoint(x: 18.44, y: 3.95), control1: CGPoint(x: 10.16, y: 13.83), control2: CGPoint(x: 13.52, y: 8.83))
         p.closeSubpath()
         return p
     }
 
     static var rightWingPath: CGPath {
         let p = CGMutablePath()
-        p.move(to: CGPoint(x: 22.25, y: 0.35))
-        p.addQuadCurve(to: CGPoint(x: 23.18, y: 13.85), control: CGPoint(x: 22.92, y: 7.00))
-        p.addCurve(to: CGPoint(x: 10.65, y: 18.45), control1: CGPoint(x: 18.60, y: 11.90), control2: CGPoint(x: 14.30, y: 13.80))
-        p.addCurve(to: CGPoint(x: 22.25, y: 0.35), control1: CGPoint(x: 13.45, y: 12.75), control2: CGPoint(x: 17.55, y: 6.45))
+        p.move(to: CGPoint(x: 18.93, y: 4.20))
+        p.addQuadCurve(to: CGPoint(x: 19.70, y: 15.27), control: CGPoint(x: 19.48, y: 9.65))
+        p.addCurve(to: CGPoint(x: 9.42, y: 19.04), control1: CGPoint(x: 15.94, y: 13.67), control2: CGPoint(x: 12.42, y: 15.23))
+        p.addCurve(to: CGPoint(x: 18.93, y: 4.20), control1: CGPoint(x: 11.72, y: 14.37), control2: CGPoint(x: 15.08, y: 9.20))
         p.closeSubpath()
         return p
     }
@@ -95,23 +96,23 @@ enum Kite {
 
     static var outlineOuterPath: CGPath {
         let p = CGMutablePath()
-        p.move(to: CGPoint(x: 21.75, y: 0.85))
-        p.addCurve(to: CGPoint(x: 3.45, y: 7.50), control1: CGPoint(x: 15.20, y: 1.35), control2: CGPoint(x: 8.75, y: 3.60))
-        p.addCurve(to: CGPoint(x: 10.35, y: 11.10), control1: CGPoint(x: 7.70, y: 7.70), control2: CGPoint(x: 10.35, y: 9.20))
-        p.addCurve(to: CGPoint(x: 1.35, y: 19.65), control1: CGPoint(x: 10.35, y: 12.95), control2: CGPoint(x: 5.35, y: 15.45))
-        p.addCurve(to: CGPoint(x: 7.45, y: 17.75), control1: CGPoint(x: 4.00, y: 17.90), control2: CGPoint(x: 6.20, y: 17.10))
-        p.addCurve(to: CGPoint(x: 5.85, y: 23.15), control1: CGPoint(x: 8.05, y: 18.10), control2: CGPoint(x: 7.15, y: 20.75))
-        p.addCurve(to: CGPoint(x: 10.65, y: 17.50), control1: CGPoint(x: 8.30, y: 21.20), control2: CGPoint(x: 9.55, y: 19.25))
-        p.addCurve(to: CGPoint(x: 22.95, y: 13.65), control1: CGPoint(x: 14.35, y: 13.55), control2: CGPoint(x: 18.65, y: 11.85))
-        p.addQuadCurve(to: CGPoint(x: 21.75, y: 0.85), control: CGPoint(x: 22.75, y: 7.25))
+        p.move(to: CGPoint(x: 18.52, y: 4.61))
+        p.addCurve(to: CGPoint(x: 3.52, y: 10.06), control1: CGPoint(x: 13.15, y: 5.02), control2: CGPoint(x: 7.87, y: 6.86))
+        p.addCurve(to: CGPoint(x: 9.18, y: 13.01), control1: CGPoint(x: 7.00, y: 10.22), control2: CGPoint(x: 9.18, y: 11.45))
+        p.addCurve(to: CGPoint(x: 1.80, y: 20.02), control1: CGPoint(x: 9.18, y: 14.53), control2: CGPoint(x: 5.08, y: 16.58))
+        p.addCurve(to: CGPoint(x: 6.80, y: 18.46), control1: CGPoint(x: 3.97, y: 18.59), control2: CGPoint(x: 5.77, y: 17.93))
+        p.addCurve(to: CGPoint(x: 5.49, y: 22.89), control1: CGPoint(x: 7.29, y: 18.75), control2: CGPoint(x: 6.55, y: 20.93))
+        p.addCurve(to: CGPoint(x: 9.42, y: 18.26), control1: CGPoint(x: 7.50, y: 21.29), control2: CGPoint(x: 8.52, y: 19.70))
+        p.addCurve(to: CGPoint(x: 19.51, y: 15.10), control1: CGPoint(x: 12.46, y: 15.02), control2: CGPoint(x: 15.98, y: 13.63))
+        p.addQuadCurve(to: CGPoint(x: 18.52, y: 4.61), control: CGPoint(x: 19.34, y: 9.86))
         p.closeSubpath()
         return p
     }
 
     static var outlineSpinePath: CGPath {
         let p = CGMutablePath()
-        p.move(to: CGPoint(x: 21.75, y: 0.85))
-        p.addCurve(to: CGPoint(x: 10.65, y: 17.50), control1: CGPoint(x: 16.45, y: 6.30), control2: CGPoint(x: 12.65, y: 12.25))
+        p.move(to: CGPoint(x: 18.52, y: 4.61))
+        p.addCurve(to: CGPoint(x: 9.42, y: 18.26), control1: CGPoint(x: 14.18, y: 9.08), control2: CGPoint(x: 11.06, y: 13.96))
         return p
     }
 }
@@ -142,8 +143,8 @@ func drawKiteGradient(_ ctx: CGContext, scheme: BrandScheme) {
     )!
     ctx.drawLinearGradient(
         g,
-        start: CGPoint(x: 2, y: 23),
-        end: CGPoint(x: 22, y: 1),
+        start: CGPoint(x: 2.33, y: 22.77),
+        end: CGPoint(x: 18.73, y: 4.73),
         options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
     )
 }
@@ -170,15 +171,15 @@ func drawMark(_ ctx: CGContext, canvas: CGFloat, background: Bool, scheme: Brand
         ctx.strokePath()
         ctx.restoreGState()
 
-        // Spectrum swallowtail kite optically centered inside the tile
-        let k = (576 * u) / 24.0
+        // Spectrum swallowtail kite geometrically centered inside the tile (optical balance baked into 0..24)
+        let k = (696 * u) / 24.0
         ctx.saveGState()
-        ctx.translateBy(x: 512 * u - 12 * k, y: 522 * u - 12 * k)
+        ctx.translateBy(x: 512 * u - 12 * k, y: 512 * u - 12 * k)
         ctx.scaleBy(x: k, y: k)
         drawKiteGradient(ctx, scheme: scheme)
         ctx.restoreGState()
     } else {
-        let k = (860 * u) / 24.0
+        let k = (960 * u) / 24.0
         ctx.saveGState()
         ctx.translateBy(x: 512 * u - 12 * k, y: 512 * u - 12 * k)
         ctx.scaleBy(x: k, y: k)
@@ -188,20 +189,18 @@ func drawMark(_ ctx: CGContext, canvas: CGFloat, background: Bool, scheme: Brand
 }
 
 func drawTemplate(_ ctx: CGContext, canvas: CGFloat, hollow: Bool = false) {
-    let side = canvas * 0.86
-    let k = side / 24.0
+    let k = canvas / 24.0
     ctx.saveGState()
-    ctx.translateBy(x: (canvas - side) * 0.5, y: (canvas - side) * 0.5 + canvas * 0.03)
     ctx.scaleBy(x: k, y: k)
     ctx.setFillColor(CGColor.black)
     ctx.setStrokeColor(CGColor.black)
     if hollow {
         ctx.setLineJoin(.round)
         ctx.setLineCap(.round)
-        ctx.setLineWidth(1.55)
+        ctx.setLineWidth(1.27)
         ctx.addPath(Kite.outlineOuterPath)
         ctx.strokePath()
-        ctx.setLineWidth(1.45)
+        ctx.setLineWidth(1.19)
         ctx.addPath(Kite.outlineSpinePath)
         ctx.strokePath()
     } else {
@@ -275,8 +274,8 @@ try write(render(256) { drawTemplate($0, canvas: $1, hollow: true) }, "\(brandDi
 
 func f(_ v: CGFloat) -> String { String(format: "%g", Double((v * 10).rounded() / 10)) }
 func hex(_ v: UInt32) -> String { String(format: "#%06X", v) }
-let leftWingD = "M21.65 0.05 C15.05 0.65 8.55 3.1 3.15 7.35 C7.6 7.5 10.46 9.1 10.46 11.1 C10.46 13 5.2 15.6 0.82 20.1 C3.8 18 6.2 17.1 7.55 17.75 C8.2 18.1 7.2 21 5.64 23.9 C8.25 21.8 9.35 19.6 10.05 17 C11.55 12.1 15.65 6 21.65 0.05 Z"
-let rightWingD = "M22.25 0.35 Q22.92 7 23.18 13.85 C18.6 11.9 14.3 13.8 10.65 18.45 C13.45 12.75 17.55 6.45 22.25 0.35 Z"
+let leftWingD = "M18.44 3.95 C13.03 4.44 7.70 6.45 3.27 9.94 C6.92 10.06 9.27 11.37 9.27 13.01 C9.27 14.57 4.95 16.70 1.36 20.39 C3.81 18.67 5.77 17.93 6.88 18.46 C7.41 18.75 6.59 21.13 5.31 23.51 C7.46 21.79 8.36 19.98 8.93 17.85 C10.16 13.83 13.52 8.83 18.44 3.95 Z"
+let rightWingD = "M18.93 4.20 Q19.48 9.65 19.70 15.27 C15.94 13.67 12.42 15.23 9.42 19.04 C11.72 14.37 15.08 9.20 18.93 4.20 Z"
 
 func squirclePath() -> String {
     var d = ""
@@ -297,7 +296,7 @@ func iconSVG(scheme: BrandScheme) -> String {
     return """
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
       <defs>
-        <linearGradient id="kiteSweep" x1="2" y1="23" x2="22" y2="1" gradientUnits="userSpaceOnUse">
+        <linearGradient id="kiteSweep" x1="2.33" y1="22.77" x2="18.73" y2="4.73" gradientUnits="userSpaceOnUse">
     \(stops)
         </linearGradient>
         <filter id="lift" x="-20%" y="-20%" width="140%" height="140%">
@@ -306,7 +305,7 @@ func iconSVG(scheme: BrandScheme) -> String {
       </defs>
       <path d="\(sq)" fill="\(hex(scheme.bgHex))" filter="url(#lift)"/>
       <path d="\(sq)" fill="none" stroke="\(hex(scheme.borderHex))" stroke-opacity="\(scheme.borderAlpha)" stroke-width="3"/>
-      <g transform="translate(224 234) scale(24)" fill="url(#kiteSweep)">
+      <g transform="translate(164 164) scale(29)" fill="url(#kiteSweep)">
         <path d="\(leftWingD)"/>
         <path d="\(rightWingD)"/>
       </g>
@@ -319,11 +318,11 @@ func markSVG(scheme: BrandScheme) -> String {
     return """
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
       <defs>
-        <linearGradient id="markSweep" x1="2" y1="23" x2="22" y2="1" gradientUnits="userSpaceOnUse">
+        <linearGradient id="markSweep" x1="2.33" y1="22.77" x2="18.73" y2="4.73" gradientUnits="userSpaceOnUse">
     \(stops)
         </linearGradient>
       </defs>
-      <g transform="translate(82 82) scale(35.8333)" fill="url(#markSweep)">
+      <g transform="translate(32 32) scale(40)" fill="url(#markSweep)">
         <path d="\(leftWingD)"/>
         <path d="\(rightWingD)"/>
       </g>

@@ -77,7 +77,7 @@ fun KiteMark(
     darkTheme: Boolean = isSystemInDarkTheme(),
 ) {
     Canvas(modifier = modifier) {
-        val side = minOf(size.width, size.height) * 0.94f
+        val side = minOf(size.width, size.height)
         val k = side / 24f
         val ox = (size.width - side) / 2f
         val oy = (size.height - side) / 2f
@@ -86,21 +86,21 @@ fun KiteMark(
             scale(scaleX = k, scaleY = k, pivot = Offset.Zero) {
                 if (active) {
                     val leftWing = Path().apply {
-                        moveTo(21.65f, 0.05f)
-                        cubicTo(15.05f, 0.65f, 8.55f, 3.10f, 3.15f, 7.35f)
-                        cubicTo(7.60f, 7.50f, 10.46f, 9.10f, 10.46f, 11.10f)
-                        cubicTo(10.46f, 13.00f, 5.20f, 15.60f, 0.82f, 20.10f)
-                        cubicTo(3.80f, 18.00f, 6.20f, 17.10f, 7.55f, 17.75f)
-                        cubicTo(8.20f, 18.10f, 7.20f, 21.00f, 5.64f, 23.90f)
-                        cubicTo(8.25f, 21.80f, 9.35f, 19.60f, 10.05f, 17.00f)
-                        cubicTo(11.55f, 12.10f, 15.65f, 6.00f, 21.65f, 0.05f)
+                        moveTo(18.44f, 3.95f)
+                        cubicTo(13.03f, 4.44f, 7.70f, 6.45f, 3.27f, 9.94f)
+                        cubicTo(6.92f, 10.06f, 9.27f, 11.37f, 9.27f, 13.01f)
+                        cubicTo(9.27f, 14.57f, 4.95f, 16.70f, 1.36f, 20.39f)
+                        cubicTo(3.81f, 18.67f, 5.77f, 17.93f, 6.88f, 18.46f)
+                        cubicTo(7.41f, 18.75f, 6.59f, 21.13f, 5.31f, 23.51f)
+                        cubicTo(7.46f, 21.79f, 8.36f, 19.98f, 8.93f, 17.85f)
+                        cubicTo(10.16f, 13.83f, 13.52f, 8.83f, 18.44f, 3.95f)
                         close()
                     }
                     val rightWing = Path().apply {
-                        moveTo(22.25f, 0.35f)
-                        quadraticTo(22.92f, 7.00f, 23.18f, 13.85f)
-                        cubicTo(18.60f, 11.90f, 14.30f, 13.80f, 10.65f, 18.45f)
-                        cubicTo(13.45f, 12.75f, 17.55f, 6.45f, 22.25f, 0.35f)
+                        moveTo(18.93f, 4.20f)
+                        quadraticTo(19.48f, 9.65f, 19.70f, 15.27f)
+                        cubicTo(15.94f, 13.67f, 12.42f, 15.23f, 9.42f, 19.04f)
+                        cubicTo(11.72f, 14.37f, 15.08f, 9.20f, 18.93f, 4.20f)
                         close()
                     }
 
@@ -114,8 +114,8 @@ fun KiteMark(
                                 0.34f to KiteDarkViolet,
                                 0.70f to KiteDarkRose,
                                 1.00f to KiteDarkGold,
-                                start = Offset(2f, 23f),
-                                end = Offset(22f, 1f),
+                                start = Offset(2.33f, 22.77f),
+                                end = Offset(18.73f, 4.73f),
                             )
                         } else {
                             Brush.linearGradient(
@@ -123,8 +123,8 @@ fun KiteMark(
                                 0.32f to KiteLightViolet,
                                 0.68f to KiteLightRose,
                                 1.00f to KiteLightAmber,
-                                start = Offset(2f, 23f),
-                                end = Offset(22f, 1f),
+                                start = Offset(2.33f, 22.77f),
+                                end = Offset(18.73f, 4.73f),
                             )
                         }
                         drawPath(leftWing, brush = sweep)
@@ -132,30 +132,30 @@ fun KiteMark(
                     }
                 } else {
                     val outer = Path().apply {
-                        moveTo(21.75f, 0.85f)
-                        cubicTo(15.20f, 1.35f, 8.75f, 3.60f, 3.45f, 7.50f)
-                        cubicTo(7.70f, 7.70f, 10.35f, 9.20f, 10.35f, 11.10f)
-                        cubicTo(10.35f, 12.95f, 5.35f, 15.45f, 1.35f, 19.65f)
-                        cubicTo(4.00f, 17.90f, 6.20f, 17.10f, 7.45f, 17.75f)
-                        cubicTo(8.05f, 18.10f, 7.15f, 20.75f, 5.85f, 23.15f)
-                        cubicTo(8.30f, 21.20f, 9.55f, 19.25f, 10.65f, 17.50f)
-                        cubicTo(14.35f, 13.55f, 18.65f, 11.85f, 22.95f, 13.65f)
-                        quadraticTo(22.75f, 7.25f, 21.75f, 0.85f)
+                        moveTo(18.52f, 4.61f)
+                        cubicTo(13.15f, 5.02f, 7.87f, 6.86f, 3.52f, 10.06f)
+                        cubicTo(7.00f, 10.22f, 9.18f, 11.45f, 9.18f, 13.01f)
+                        cubicTo(9.18f, 14.53f, 5.08f, 16.58f, 1.80f, 20.02f)
+                        cubicTo(3.97f, 18.59f, 5.77f, 17.93f, 6.80f, 18.46f)
+                        cubicTo(7.29f, 18.75f, 6.55f, 20.93f, 5.49f, 22.89f)
+                        cubicTo(7.50f, 21.29f, 8.52f, 19.70f, 9.42f, 18.26f)
+                        cubicTo(12.46f, 15.02f, 15.98f, 13.63f, 19.51f, 15.10f)
+                        quadraticTo(19.34f, 9.86f, 18.52f, 4.61f)
                         close()
                     }
                     val spine = Path().apply {
-                        moveTo(21.75f, 0.85f)
-                        cubicTo(16.45f, 6.30f, 12.65f, 12.25f, 10.65f, 17.50f)
+                        moveTo(18.52f, 4.61f)
+                        cubicTo(14.18f, 9.08f, 11.06f, 13.96f, 9.42f, 18.26f)
                     }
                     drawPath(
                         outer,
                         color = color.copy(alpha = 0.84f),
-                        style = Stroke(width = 1.55f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        style = Stroke(width = 1.27f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                     drawPath(
                         spine,
                         color = color.copy(alpha = 0.84f),
-                        style = Stroke(width = 1.45f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        style = Stroke(width = 1.19f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                 }
             }
@@ -178,26 +178,26 @@ fun KiteAppBadge(
         val h = size.height
         drawRect(color = if (darkTheme) KiteDarkTileBg else KiteLightTileBg)
 
-        val side = minOf(w, h) * 0.60f
+        val side = minOf(w, h) * 0.74f
         val k = side / 24f
-        translate(left = (w - side) / 2f - w * 0.015f, top = (h - side) / 2f + h * 0.02f) {
+        translate(left = (w - side) / 2f, top = (h - side) / 2f) {
             scale(scaleX = k, scaleY = k, pivot = Offset.Zero) {
                 val leftWing = Path().apply {
-                    moveTo(21.65f, 0.05f)
-                    cubicTo(15.05f, 0.65f, 8.55f, 3.10f, 3.15f, 7.35f)
-                    cubicTo(7.60f, 7.50f, 10.46f, 9.10f, 10.46f, 11.10f)
-                    cubicTo(10.46f, 13.00f, 5.20f, 15.60f, 0.82f, 20.10f)
-                    cubicTo(3.80f, 18.00f, 6.20f, 17.10f, 7.55f, 17.75f)
-                    cubicTo(8.20f, 18.10f, 7.20f, 21.00f, 5.64f, 23.90f)
-                    cubicTo(8.25f, 21.80f, 9.35f, 19.60f, 10.05f, 17.00f)
-                    cubicTo(11.55f, 12.10f, 15.65f, 6.00f, 21.65f, 0.05f)
+                    moveTo(18.44f, 3.95f)
+                    cubicTo(13.03f, 4.44f, 7.70f, 6.45f, 3.27f, 9.94f)
+                    cubicTo(6.92f, 10.06f, 9.27f, 11.37f, 9.27f, 13.01f)
+                    cubicTo(9.27f, 14.57f, 4.95f, 16.70f, 1.36f, 20.39f)
+                    cubicTo(3.81f, 18.67f, 5.77f, 17.93f, 6.88f, 18.46f)
+                    cubicTo(7.41f, 18.75f, 6.59f, 21.13f, 5.31f, 23.51f)
+                    cubicTo(7.46f, 21.79f, 8.36f, 19.98f, 8.93f, 17.85f)
+                    cubicTo(10.16f, 13.83f, 13.52f, 8.83f, 18.44f, 3.95f)
                     close()
                 }
                 val rightWing = Path().apply {
-                    moveTo(22.25f, 0.35f)
-                    quadraticTo(22.92f, 7.00f, 23.18f, 13.85f)
-                    cubicTo(18.60f, 11.90f, 14.30f, 13.80f, 10.65f, 18.45f)
-                    cubicTo(13.45f, 12.75f, 17.55f, 6.45f, 22.25f, 0.35f)
+                    moveTo(18.93f, 4.20f)
+                    quadraticTo(19.48f, 9.65f, 19.70f, 15.27f)
+                    cubicTo(15.94f, 13.67f, 12.42f, 15.23f, 9.42f, 19.04f)
+                    cubicTo(11.72f, 14.37f, 15.08f, 9.20f, 18.93f, 4.20f)
                     close()
                 }
                 val sweep = if (darkTheme) {
@@ -206,8 +206,8 @@ fun KiteAppBadge(
                         0.34f to KiteDarkViolet,
                         0.70f to KiteDarkRose,
                         1.00f to KiteDarkGold,
-                        start = Offset(2f, 23f),
-                        end = Offset(22f, 1f),
+                        start = Offset(2.33f, 22.77f),
+                        end = Offset(18.73f, 4.73f),
                     )
                 } else {
                     Brush.linearGradient(
@@ -215,8 +215,8 @@ fun KiteAppBadge(
                         0.32f to KiteLightViolet,
                         0.68f to KiteLightRose,
                         1.00f to KiteLightAmber,
-                        start = Offset(2f, 23f),
-                        end = Offset(22f, 1f),
+                        start = Offset(2.33f, 22.77f),
+                        end = Offset(18.73f, 4.73f),
                     )
                 }
                 drawPath(leftWing, brush = sweep)
