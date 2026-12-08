@@ -90,7 +90,9 @@ fun ProfilesScreen(
     tick
 
     val context = LocalContext.current
-    val isExpanded = LocalConfiguration.current.screenWidthDp >= 840
+    val config = LocalConfiguration.current
+    val isCompactHeight = config.screenHeightDp < 560
+    val isExpanded = config.screenWidthDp >= 840 || (config.screenWidthDp >= 600 && isCompactHeight)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     var showAddSheet by remember { mutableStateOf(false) }

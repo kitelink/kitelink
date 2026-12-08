@@ -122,8 +122,12 @@ fun NodesScreen(
     tick
 
     val haptic = LocalHapticFeedback.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val isExpanded = screenWidthDp >= 840
+    val config = LocalConfiguration.current
+    val screenWidthDp = config.screenWidthDp
+    val screenHeightDp = config.screenHeightDp
+    val isCompactHeight = screenHeightDp < 560
+    val isExpanded = screenWidthDp >= 840 || (screenWidthDp >= 600 && isCompactHeight)
+    val showModeInTopBar = isExpanded && screenWidthDp >= 720
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -219,7 +223,7 @@ fun NodesScreen(
                     }
                 },
                 actions = {
-                    if (isExpanded && hasProfiles) {
+                    if (showModeInTopBar && hasProfiles) {
                         ModeSegmentedRow(
                             currentMode = ctrl.settings.core.mode,
                             onSelect = {
@@ -228,7 +232,7 @@ fun NodesScreen(
                             },
                             modifier = Modifier
                                 .padding(end = 8.dp)
-                                .width(292.dp),
+                                .width(if (screenWidthDp >= 840) 292.dp else 248.dp),
                         )
                     } else if (!isExpanded && running && currentGroup != null) {
                         IconButton(
@@ -255,16 +259,34 @@ fun NodesScreen(
         },
     ) { innerPadding ->
         if (isExpanded) {
-            val sidebarWidth = if (screenWidthDp >= 960) 310.dp else 256.dp
-            val outerPad = if (screenWidthDp >= 960) 24.dp else 16.dp
-            val paneGap = if (screenWidthDp >= 960) 20.dp else 14.dp
+            val sidebarWidth = when {
+                screenWidthDp >= 960 -> 310.dp
+                screenWidthDp >= 840 -> 256.dp
+                screenWidthDp >= 720 -> 232.dp
+                else -> 196.dp
+            }
+            val outerPad = when {
+                screenWidthDp >= 960 -> 24.dp
+                screenWidthDp >= 720 -> 14.dp
+                else -> 10.dp
+            }
+            val paneGap = when {
+                screenWidthDp >= 960 -> 20.dp
+                screenWidthDp >= 720 -> 12.dp
+                else -> 10.dp
+            }
 
-            // Canonical Material 3 Large-Screen Two-Pane Workspace (mirrors KiteLink macOS)
+            // Canonical Material 3 Large-Screen & Landscape Handheld Two-Pane Workspace
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(start = outerPad, end = outerPad, top = 6.dp, bottom = 20.dp),
+                    .padding(
+                        start = outerPad,
+                        end = outerPad,
+                        top = if (isCompactHeight) 2.dp else 6.dp,
+                        bottom = if (isCompactHeight) 8.dp else 20.dp,
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(paneGap),
             ) {
                 // Left Pane: Connection Hero Card + Vertical Proxy Group Sidebar
@@ -272,7 +294,7 @@ fun NodesScreen(
                     modifier = Modifier
                         .width(sidebarWidth)
                         .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 14.dp),
                 ) {
                     ConnectionHeroCard(
                         running = running,
@@ -284,12 +306,25 @@ fun NodesScreen(
                         tailscaleEnabled = ctrl.settings.tailscale.enabled,
                         tailscaleState = ctrl.tailscaleState,
                         stacked = true,
+                        compact = isCompactHeight,
                         onToggle = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggleVpn()
                         },
                         onOpenTailnet = onOpenTailnet,
                     )
+
+                    if (!showModeInTopBar && hasProfiles) {
+                        ModeSegmentedRow(
+                            currentMode = ctrl.settings.core.mode,
+                            onSelect = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                ctrl.setMode(it)
+                            },
+                            compact = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
 
                     if (running && ctrl.groups.isNotEmpty()) {
                         Surface(
@@ -351,13 +386,14 @@ fun NodesScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(bottom = if (isCompactHeight) 8.dp else 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 10.dp),
                         ) {
+                            val tightHeader = screenWidthDp < 720
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (tightHeader) 6.dp else 8.dp),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -365,12 +401,13 @@ fun NodesScreen(
                                 ) {
                                     Text(
                                         text = currentGroup.name,
-                                        style = MaterialTheme.typography.titleLarge,
+                                        style = if (tightHeader) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
                                     )
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(6.dp))
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -381,7 +418,7 @@ fun NodesScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             softWrap = false,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                         )
                                     }
                                 }
@@ -394,6 +431,22 @@ fun NodesScreen(
                                             Icon(Icons.Rounded.AutoMode, contentDescription = null, modifier = Modifier.size(16.dp))
                                         },
                                     )
+                                }
+
+                                if (isCompactHeight) {
+                                    IconButton(
+                                        onClick = {
+                                            searchExpanded = !searchExpanded
+                                            if (!searchExpanded) filterQuery = ""
+                                        },
+                                        modifier = if (tightHeader) Modifier.size(36.dp) else Modifier,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                                            contentDescription = "Filter nodes",
+                                            modifier = if (tightHeader) Modifier.size(20.dp) else Modifier,
+                                        )
+                                    }
                                 }
 
                                 FilterChip(
@@ -411,7 +464,7 @@ fun NodesScreen(
                                         ctrl.testGroup(currentGroup.name)
                                     },
                                     enabled = !groupTesting,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    contentPadding = PaddingValues(horizontal = if (tightHeader) 10.dp else 14.dp, vertical = 8.dp),
                                 ) {
                                     if (groupTesting) {
                                         CircularProgressIndicator(
@@ -426,30 +479,32 @@ fun NodesScreen(
                                 }
                             }
 
-                            OutlinedTextField(
-                                value = filterQuery,
-                                onValueChange = { filterQuery = it },
-                                placeholder = { Text("Filter ${filteredNodes.size} nodes… · Hold card to ping") },
-                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                trailingIcon = if (filterQuery.isNotEmpty()) {
-                                    {
-                                        IconButton(onClick = { filterQuery = "" }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
+                            if (!isCompactHeight || searchExpanded) {
+                                OutlinedTextField(
+                                    value = filterQuery,
+                                    onValueChange = { filterQuery = it },
+                                    placeholder = { Text("Filter ${filteredNodes.size} nodes… · Hold card to ping") },
+                                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    trailingIcon = if (filterQuery.isNotEmpty()) {
+                                        {
+                                            IconButton(onClick = { filterQuery = "" }) {
+                                                Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
+                                            }
                                         }
-                                    }
-                                } else null,
-                                singleLine = true,
-                                shape = CircleShape,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                                    } else null,
+                                    singleLine = true,
+                                    shape = CircleShape,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
 
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 176.dp),
+                            columns = GridCells.Adaptive(minSize = if (isCompactHeight) 148.dp else 176.dp),
                             modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 10.dp),
+                            contentPadding = PaddingValues(bottom = if (isCompactHeight) 8.dp else 12.dp),
                         ) {
                             items(
                                 items = filteredNodes,
@@ -696,6 +751,7 @@ private fun ModeSegmentedRow(
     currentMode: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val modes = listOf(
         Triple("rule", "Rule", Icons.AutoMirrored.Rounded.AltRoute),
@@ -708,14 +764,18 @@ private fun ModeSegmentedRow(
                 selected = currentMode == value,
                 onClick = { onSelect(value) },
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                icon = {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
+                icon = if (compact) {
+                    {}
+                } else {
+                    {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 },
-                label = { Text(label, maxLines = 1) },
+                label = { Text(label, maxLines = 1, softWrap = false) },
             )
         }
     }
@@ -828,6 +888,7 @@ private fun ConnectionHeroCard(
     tailscaleEnabled: Boolean = false,
     tailscaleState: String = "off",
     stacked: Boolean = false,
+    compact: Boolean = false,
     onToggle: () -> Unit,
     onOpenTailnet: () -> Unit = {},
 ) {
@@ -890,8 +951,11 @@ private fun ConnectionHeroCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(
+                        horizontal = if (compact) 12.dp else 16.dp,
+                        vertical = if (compact) 10.dp else 14.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

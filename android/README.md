@@ -1,6 +1,6 @@
 # KiteLink for Android
 
-Native **Jetpack Compose + Material 3 (Material You)** Android client for KiteLink (`arm64-v8a`, Android 10–17), adaptive across phones, foldables, and large-screen tablets (both landscape and portrait two-pane layouts). Shares the exact `settings.json`, `profiles.json`, and Clash Verge Rev merge-override format with KiteLink macOS and Omarchy.
+Native **Jetpack Compose + Material 3 (Material You)** Android client for KiteLink (`arm64-v8a`, Android 10–17), adaptive across phones, foldables, large-screen tablets, and dual-screen landscape handhelds (e.g., Retroid Pocket Duo Lite / AYN Thor, supporting both upper 16:9 and lower 4:3 screens seamlessly without Activity recreation, plus `L1`/`R1` utility switching and `B` back navigation). Shares the exact `settings.json`, `profiles.json`, and Clash Verge Rev merge-override format with KiteLink macOS and Omarchy.
 
 ## Architecture
 

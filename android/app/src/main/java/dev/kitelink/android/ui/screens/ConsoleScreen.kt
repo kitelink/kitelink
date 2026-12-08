@@ -68,7 +68,8 @@ fun ConsoleScreen(
     @Suppress("UNUSED_EXPRESSION")
     tick
 
-    val isExpanded = LocalConfiguration.current.screenWidthDp >= 840
+    val config = LocalConfiguration.current
+    val isExpanded = config.screenWidthDp >= 840 || (config.screenWidthDp >= 600 && config.screenHeightDp < 560)
     var subTab by rememberSaveable { mutableStateOf("logs") }
     var logFilter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
 

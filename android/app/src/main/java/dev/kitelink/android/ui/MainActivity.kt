@@ -8,6 +8,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var ctrl: KiteController
     private var activeTabKey = "nodes"
+    private var gamepadHandler: ((Int) -> Boolean)? = null
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -131,6 +133,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onToggleVpn = { toggleVpnFlow() },
                     onPickYamlFile = { yamlPickerLauncher.launch(arrayOf("*/*")) },
+                    onRegisterGamepadHandler = { handler -> gamepadHandler = handler },
                 )
             }
         }
@@ -150,6 +153,13 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         ctrl.setUiState(false, activeTabKey)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            if (gamepadHandler?.invoke(event.keyCode) == true) return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun toggleVpnFlow() {
@@ -225,6 +235,7 @@ private fun KiteLinkRoot(
     onTabChanged: (String) -> Unit,
     onToggleVpn: () -> Unit,
     onPickYamlFile: () -> Unit,
+    onRegisterGamepadHandler: (((Int) -> Boolean)?) -> Unit,
 ) {
     var currentUtility by rememberSaveable { mutableStateOf(KiteUtility.PROXY) }
     var subScreen by rememberSaveable { mutableStateOf(SubScreen.NONE) }
@@ -236,6 +247,38 @@ private fun KiteLinkRoot(
 
     BackHandler(enabled = subScreen != SubScreen.NONE) {
         subScreen = SubScreen.NONE
+    }
+
+    // Handheld controller support (Retroid Pocket Duo Lite / AYN Thor):
+    // L1/R1 switch top-level utility domains (Proxy <-> Tailnet <-> AI Plans); B pops sub-screens.
+    DisposableEffect(Unit) {
+        val utilities = KiteUtility.entries
+        onRegisterGamepadHandler { keyCode ->
+            when (keyCode) {
+                KeyEvent.KEYCODE_BUTTON_L1 -> {
+                    val idx = (utilities.indexOf(currentUtility) - 1 + utilities.size) % utilities.size
+                    currentUtility = utilities[idx]
+                    subScreen = SubScreen.NONE
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_R1 -> {
+                    val idx = (utilities.indexOf(currentUtility) + 1) % utilities.size
+                    currentUtility = utilities[idx]
+                    subScreen = SubScreen.NONE
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_B -> {
+                    if (subScreen != SubScreen.NONE) {
+                        subScreen = SubScreen.NONE
+                        true
+                    } else {
+                        false
+                    }
+                }
+                else -> false
+            }
+        }
+        onDispose { onRegisterGamepadHandler(null) }
     }
 
     DisposableEffect(ctrl) {

@@ -84,9 +84,11 @@ fun SettingsScreen(
     @Suppress("UNUSED_EXPRESSION")
     tick
 
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val isWideTwoCol = screenWidthDp >= 960
-    val isMediumOrWider = screenWidthDp >= 600
+    val config = LocalConfiguration.current
+    val screenWidthDp = config.screenWidthDp
+    val isCompactHeight = config.screenHeightDp < 560
+    val isWideTwoCol = screenWidthDp >= 960 || (screenWidthDp >= 640 && isCompactHeight)
+    val isMediumOrWider = screenWidthDp >= 600 || isCompactHeight
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val s = ctrl.settings
 

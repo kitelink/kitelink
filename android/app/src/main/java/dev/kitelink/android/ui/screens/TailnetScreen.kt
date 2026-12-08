@@ -113,9 +113,14 @@ fun TailnetScreen(
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val isExpanded = screenWidthDp >= 840
+    val config = LocalConfiguration.current
+    val screenWidthDp = config.screenWidthDp
+    val screenHeightDp = config.screenHeightDp
+    val isCompactHeight = screenHeightDp < 560
+    val isExpanded = screenWidthDp >= 840 || (screenWidthDp >= 600 && isCompactHeight)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
 
     var query by rememberSaveable { mutableStateOf("") }
     var showAuthSheet by remember { mutableStateOf(false) }
@@ -166,9 +171,11 @@ fun TailnetScreen(
             items = listOf(
                 {
                     ListItem(
-                        headlineContent = { Text("Accept Subnet Routes") },
-                        supportingContent = { Text("Reach LAN subnets advertised by peers") },
-                        leadingContent = { Icon(Icons.Rounded.Route, contentDescription = null) },
+                        headlineContent = { Text("Subnet Routes", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text("Accept peer LAN subnets", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        leadingContent = if (isCompactHeight && screenWidthDp < 720) null else {
+                            { Icon(Icons.Rounded.Route, contentDescription = null) }
+                        },
                         trailingContent = {
                             KiteSwitch(
                                 checked = ts.acceptRoutes,
@@ -391,15 +398,33 @@ fun TailnetScreen(
         },
     ) { innerPadding ->
         if (isExpanded) {
-            val sidebarWidth = if (screenWidthDp >= 960) 310.dp else 256.dp
-            val outerPad = if (screenWidthDp >= 960) 24.dp else 16.dp
-            val paneGap = if (screenWidthDp >= 960) 20.dp else 14.dp
+            val sidebarWidth = when {
+                screenWidthDp >= 960 -> 310.dp
+                screenWidthDp >= 840 -> 256.dp
+                screenWidthDp >= 720 -> 244.dp
+                else -> 204.dp
+            }
+            val outerPad = when {
+                screenWidthDp >= 960 -> 24.dp
+                screenWidthDp >= 720 -> 14.dp
+                else -> 10.dp
+            }
+            val paneGap = when {
+                screenWidthDp >= 960 -> 20.dp
+                screenWidthDp >= 720 -> 12.dp
+                else -> 10.dp
+            }
 
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(start = outerPad, end = outerPad, top = 6.dp, bottom = 20.dp),
+                    .padding(
+                        start = outerPad,
+                        end = outerPad,
+                        top = if (isCompactHeight) 2.dp else 6.dp,
+                        bottom = if (isCompactHeight) 8.dp else 20.dp,
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(paneGap),
             ) {
                 // Left Pane: Tailnet Hero + Action Banner + Routing Controls
@@ -483,36 +508,52 @@ fun TailnetScreen(
                                 )
                             }
                         }
+                        if (isCompactHeight) {
+                            Spacer(Modifier.weight(1f))
+                            IconButton(
+                                onClick = {
+                                    searchExpanded = !searchExpanded
+                                    if (!searchExpanded) query = ""
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                                    contentDescription = "Filter devices",
+                                )
+                            }
+                        }
                     }
 
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text("Filter devices by name, IP, or OS…") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        trailingIcon = if (query.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
+                    if (!isCompactHeight || searchExpanded) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = { Text("Filter devices by name, IP, or OS…") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            trailingIcon = if (query.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { query = "" }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
+                                    }
                                 }
-                            }
-                        } else null,
-                        singleLine = true,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                    )
+                            } else null,
+                            singleLine = true,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = if (isCompactHeight) 8.dp else 12.dp),
+                        )
+                    }
 
                     if (sortedPeers.isEmpty()) {
                         TailnetEmptyDevicesCard(hasQuery = query.isNotEmpty())
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 228.dp),
+                            columns = GridCells.Adaptive(minSize = if (isCompactHeight) 196.dp else 228.dp),
                             modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 10.dp),
+                            contentPadding = PaddingValues(bottom = if (isCompactHeight) 8.dp else 12.dp),
                         ) {
                             items(
                                 items = sortedPeers,

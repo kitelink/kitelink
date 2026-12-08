@@ -100,8 +100,11 @@ fun AiPlansScreen(
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val isExpanded = screenWidthDp >= 840
+    val config = LocalConfiguration.current
+    val screenWidthDp = config.screenWidthDp
+    val screenHeightDp = config.screenHeightDp
+    val isCompactHeight = screenHeightDp < 560
+    val isExpanded = screenWidthDp >= 840 || (screenWidthDp >= 600 && isCompactHeight)
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -284,15 +287,33 @@ fun AiPlansScreen(
         },
     ) { innerPadding ->
         if (isExpanded) {
-            val sidebarWidth = if (screenWidthDp >= 960) 310.dp else 256.dp
-            val outerPad = if (screenWidthDp >= 960) 24.dp else 16.dp
-            val paneGap = if (screenWidthDp >= 960) 20.dp else 14.dp
+            val sidebarWidth = when {
+                screenWidthDp >= 960 -> 310.dp
+                screenWidthDp >= 840 -> 256.dp
+                screenWidthDp >= 720 -> 232.dp
+                else -> 196.dp
+            }
+            val outerPad = when {
+                screenWidthDp >= 960 -> 24.dp
+                screenWidthDp >= 720 -> 14.dp
+                else -> 10.dp
+            }
+            val paneGap = when {
+                screenWidthDp >= 960 -> 20.dp
+                screenWidthDp >= 720 -> 12.dp
+                else -> 10.dp
+            }
 
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(start = outerPad, end = outerPad, top = 6.dp, bottom = 20.dp),
+                    .padding(
+                        start = outerPad,
+                        end = outerPad,
+                        top = if (isCompactHeight) 2.dp else 6.dp,
+                        bottom = if (isCompactHeight) 8.dp else 20.dp,
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(paneGap),
             ) {
                 // Left Pane: Gateway Hero + Scoped Gateway Settings
@@ -675,6 +696,7 @@ private fun GatewayHeroCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AiPlansEmptyWorkspace(
     tailscaleEnabled: Boolean,
@@ -690,19 +712,19 @@ private fun AiPlansEmptyWorkspace(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(32.dp),
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(68.dp),
+                    modifier = Modifier.size(64.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(30.dp),
                         )
                     }
                 }
@@ -716,15 +738,18 @@ private fun AiPlansEmptyWorkspace(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Button(onClick = onConfigure) {
-                        Text("Connect Gateway")
+                        Text("Connect Gateway", maxLines = 1, softWrap = false)
                     }
                     if (!tailscaleEnabled) {
                         OutlinedButton(onClick = onOpenTailnet) {
                             Icon(Icons.Rounded.Hub, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Enable Tailnet")
+                            Text("Enable Tailnet", maxLines = 1, softWrap = false)
                         }
                     }
                 }
