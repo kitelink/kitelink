@@ -65,6 +65,8 @@ those two are the product and everything else is a drawer you can open.
   system-proxy-before.json present only while System Proxy is on
 ```
 
+The same files are in `%LOCALAPPDATA%\KiteLink` on Windows, so a folder can be carried from one to the other.
+
 `KITELINK_HOME=/some/dir` points the app at another folder (development, tests).
 `KITELINK_PROXY_SERVICES="Thunderbolt Bridge"` limits System Proxy to the named network services, for testing it on
 a machine that is in use.
@@ -78,6 +80,12 @@ a machine that is in use.
 `macos/KiteLink` is the SwiftUI shell: `AppModel` (the one observable object), `CoreProcess`, `SystemProxy`, the
 views, and the menu bar extra. Debug builds include a small local HTTP driver (`KITELINK_DEBUG_PORT`) that dispatches
 real mouse and key events, used to test the app end to end from a script.
+
+`windows/KiteCore` is the same set of parts in C# (YAML on YamlDotNet nodes), without UI, plus `AppModel`, `CoreProcess` and
+`SystemProxy`. The core runs in a job object that Windows closes with the app, so a killed KiteLink leaves no core behind.
+System Proxy uses the WinINet per-connection options; those have no CIDR entries, so ranges in the bypass list are written
+out as wildcards. `windows/KiteLink` is the WinUI 3 shell. A named pipe, one per data folder, keeps the app single and
+carries the command line.
 
 ## Personal connectivity utilities ("Water & Electricity")
 
@@ -139,4 +147,5 @@ one utility's sub-pages alongside another top-level utility:
 - Signed, notarised builds and in-app updates
 - Bring the shared `tailscale` and `magpie` utility panels to macOS and Omarchy
 - Share-link subscriptions (base64 lists) converted to a profile
+- Windows: code signing (Smart App Control may refuse unsigned apps), TUN mode, a tested arm64 build
 - iOS (Network Extension) on the same KiteKit

@@ -2,3 +2,5 @@
 # `core/fetch.sh <platform>` downloads it into the platform's build directory and verifies the hash.
 v1.19.34 mihomo-darwin-arm64-v1.19.34.gz a55a9073f9b7b1fa596a82c034d2dae3407ec34732102b6e42c5513ce3033f34
 v1.19.34 mihomo-android-arm64-v8-v1.19.34.gz 1369bebba2b7a6fe971fe6ece0cb5aa18c81e49c89dd8340f43e5e7583d3da36
+v1.19.34 mihomo-windows-amd64-v2-v1.19.34.zip 512982f924c6e3ea95d5a66042ba1116074074db81097bd3e7e4e013d9df612a
+v1.19.34 mihomo-windows-arm64-v1.19.34.zip aaec9e412c6dc5103bec026c697c9447e6001a55e0151e2cce0419837d357ce5

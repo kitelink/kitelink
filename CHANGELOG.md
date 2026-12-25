@@ -5,6 +5,9 @@
 - New mark: the whole kite with its spars and a ring where they cross (the node), replacing the two-piece sail;
   new app icon, menu bar glyph and in-app mark
 - Larger menu bar glyph, about the size of its neighbours
+- Windows: a native app (WinUI 3, .NET 10) with the same profiles, overrides and settings files as macOS; taskbar
+  corner menu, system proxy that restores the previous settings, import from Clash Verge Rev, a command line that
+  drives the running app, and a per-user installer script
 
 ## 0.1.0 — macOS
 

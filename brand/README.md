@@ -26,6 +26,8 @@ A split-wing swallowtail kite pointing up and to the right, divided by a single 
   swallowtail kite (`#00B8FF` → `#6A42FF` → `#EE3F98` → `#FFB02E`).
 - **App Icon — Dark (`B3 · Graphite Spectrum`).** Matte graphite solid tile (`#1C1E26`) carrying the dark-calibrated
   luminous spectrum swallowtail kite (`#2CE4FF` → `#7E5CFF` → `#FF5CA8` → `#FFD257`).
+- **App Icon — Windows.** The kite alone, no tile: Windows icons are free shapes that fill their square. Light stops;
+  `windows/icons.py` makes the `.ico` files from `mark-512.png`.
 - **Menu Bar / Status Bar Glyph.** Monochrome template: **On** uses the solid two-wing silhouette; **Off** uses a
   crisp single-spine outline (no diagonal slash).
 

@@ -12,7 +12,8 @@ for it.
 - **macOS** — SwiftUI (`macos/`), Apple silicon, macOS 14+
 - **Omarchy (Linux)** — native Omarchy 4.0 Quickshell bar widget, popup panel & systemd core controller (`omarchy/`)
 - **Android** — native Jetpack Compose + Material 3 (Material You) app with `VpnService` + Quick Settings Tile, adaptive for phones, foldables, and tablets, with built-in **Tailnet (Tailscale)** and **AI Plans (Magpie)** support (`android/`)
-- **iOS, Windows** — planned as native apps in this same repository, sharing the profile format,
+- **Windows** — WinUI 3 on .NET 10 (`windows/`), Windows 11, x64
+- **iOS** — planned as a native app in this same repository, sharing the profile format,
   the override format and the design
 
 ## Screenshots
@@ -69,7 +70,7 @@ The simple path does not take the advanced one away.
 - **Console** — live core logs and the active connection table on every platform.
 - **Shell** — click the port in the desktop footer (or *Copy Shell Proxy Command* in the menu bar) for the
   `export https_proxy=…` line.
-- **The files are yours** — everything is plain files (`~/Library/Application Support/KiteLink/` on macOS, `~/.local/share/kitelink/` on Linux, private app files on Android; see [docs/DESIGN.md](docs/DESIGN.md)); the generated `core/config.yaml` is exactly what mihomo runs.
+- **The files are yours** — everything is plain files (`~/Library/Application Support/KiteLink/` on macOS, `~/.local/share/kitelink/` on Linux, `%LOCALAPPDATA%\KiteLink\` on Windows, private app files on Android; see [docs/DESIGN.md](docs/DESIGN.md)); the generated `core/config.yaml` is exactly what mihomo runs.
 
 ## Download
 
@@ -110,6 +111,21 @@ adb install -r android/.build/kitelink-android.apk
 ./android/tools/sync-config.sh                   # optional: sync desktop ~/.local/share/kitelink configs to phone
 ```
 
+### Windows
+
+```powershell
+.\windows\build.ps1                              # needs the .NET 10 SDK; → dist\KiteLink-<version>-windows-amd64.zip
+```
+
+The zip is self-contained. Unpack it and run `powershell -ExecutionPolicy Bypass -File install.ps1`: it installs for the
+current user, without elevation, and adds the Start menu entry and the `clash://` links (`-Uninstall` removes them again).
+The app is not code-signed yet, so Smart App Control may block it where that is switched on.
+
+A running KiteLink also takes commands, over SSH too: `KiteLink.exe --status`, `--system-proxy on|off`, `--mode`,
+`--profile`, `--select <group> <node>`, `--quit`.
+
+Tests: `dotnet run --project windows/KiteCore.Tests`.
+
 ## Repository
 
 ```
@@ -119,14 +135,15 @@ docs/               design notes, a sample profile, screenshots
 packages/KiteKit/   Swift package shared by the Apple apps: profiles, subscriptions, overrides, the mihomo API client
 macos/              the macOS app (SwiftUI; project.yml → xcodegen)
 omarchy/            the Omarchy 4.0 (Linux) native Quickshell plugin, CLI controller, and systemd service
+windows/            the Windows app (WinUI 3; KiteCore is everything without UI)
 android/            the Android app (Kotlin, Jetpack Compose + Material 3, VpnService + hev-socks5-tunnel)
 ```
 
-Other platforms get their own top-level directory (`ios/`, `windows/`, …) next to `macos/`.
+Other platforms get their own top-level directory (`ios/`, …) next to `macos/`.
 
 ## Credits
 
 KiteLink is a shell around [mihomo](https://github.com/MetaCubeX/mihomo) (GPL-3.0, run as a separate process and
-distributed unmodified), with geo data from [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat), TUN-to-SOCKS5 bridging on Android by [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), and YAML handling by [Yams](https://github.com/jpsim/Yams) (Swift) / [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml) (Android). Its profile handling follows the conventions set by [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev).
+distributed unmodified), with geo data from [meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat), TUN-to-SOCKS5 bridging on Android by [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), and YAML handling by [Yams](https://github.com/jpsim/Yams) (Swift) / [SnakeYAML](https://bitbucket.org/snakeyaml/snakeyaml) (Android) / [YamlDotNet](https://github.com/aaubry/YamlDotNet) (Windows). Its profile handling follows the conventions set by [Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev).
 
 KiteLink's own code is [MIT](LICENSE).
